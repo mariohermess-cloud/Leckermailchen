@@ -62,6 +62,14 @@ export interface Zuordnung {
   stecker: string;
   schild: string;
   aufleger: string;
+  /** gespritzter Rand um den Aufleger (Bezug Umfang) */
+  auflegerRand: string;
+  /** je angemischtem Farbton */
+  farbeMischen: string;
+  /** je Deko-Element in Gold/Silber/Roségold */
+  metallicDeko: string;
+  /** Stäbchen für stehende Motive und Zahlen (je Stück) */
+  stab: string;
   stuetze: string;
   verpackung: string;
 }
@@ -69,7 +77,6 @@ export interface Zuordnung {
 export interface Arbeitszeit {
   grund: number;
   etage: number;
-  fondant: number;
   borduere: number;
   drip: number;
   motiv: number;
@@ -78,6 +85,18 @@ export interface Arbeitszeit {
   aufleger: number;
   topper: number;
   streusel: number;
+  /** je angemischtem Farbton */
+  farbe: number;
+  /** je Metallic-Element */
+  metallic: number;
+  /** Stecker-Topper anbringen */
+  stecker: number;
+  /** stehendes Motiv bzw. stehende Zahl stabilisieren und aufstellen */
+  aufstellen: number;
+  /** zusätzlich je zweifarbigem Motiv */
+  zweifarbig: number;
+  /** gespritzter Rand um den Aufleger */
+  auflegerRand: number;
 }
 
 export interface Einstellungen {
@@ -85,6 +104,10 @@ export interface Einstellungen {
   stundensatz: number;
   /** Arbeitszeit in Minuten je Element */
   minuten: Arbeitszeit;
+  /** zusätzliche Minuten je Etage nach Form (z. B. Herz, Sechseck) */
+  formMinuten: Record<string, number>;
+  /** zusätzliche Minuten je Etage nach Überzug (z. B. Fondant eindecken) */
+  ueberzugMinuten: Record<string, number>;
   /** Aufschlag für Gemeinkosten und Gewinn in % */
   aufschlag: number;
   /** Mehrwertsteuer in % */
@@ -93,6 +116,8 @@ export interface Einstellungen {
   rundung: number;
   /** Mindestpreis (€) */
   mindestpreis: number;
+  /** Mindestanteil eines Druckbogens je Druck (Aufleger bzw. Seitenband), z. B. 0.5 */
+  minBogen: number;
   /** cm² Oberseite je Portion */
   portionFlaeche: number;
   /** Richtpreis im Konfigurator für Kunden anzeigen */
@@ -133,7 +158,10 @@ export interface ZutatVerbrauch {
 export interface Posten {
   gruppe: string;
   text: string;
+  /** Material in € */
   kosten: number;
+  /** Arbeitszeit in Minuten */
+  minuten: number;
 }
 
 export interface Kalkulation {

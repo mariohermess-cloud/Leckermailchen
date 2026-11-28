@@ -57,6 +57,27 @@ Code: `src/kosten/` (Modell, Beispieldaten, Rechner, Speicher), `src/ui/admin.ts
   Er öffnet das E-Mail-Programm mit der fertigen Tortenbeschreibung, dem Wunschtext und dem Termin.
 - KI-Prompts für eigene Figuren und Themenbilder: [`docs/ki-prompts.md`](docs/ki-prompts.md).
 
+## Motivgalerie & Seitenband
+
+- 87 fertige Druckmotive aus dem Ordner `Motive/`, mit Themenfilter im Abschnitt „Motive & Fotodruck“.
+  Die Bilder liegen verkleinert in `public/motive/` (1024 px) und als Vorschau in `src/assets/motive-klein/`, die Liste in `src/archiv/motivgalerie.ts`.
+  Drei Bilder mit erkennbaren geschützten Figuren wurden nicht übernommen.
+- Das Motiv lässt sich oben platzieren (rund, rechteckig, ganze Oberseite oder oben frei) und zusätzlich als **Seitenband** rund um alle Etagen (Höhe einstellbar).
+  Die Kosten des Seitenbands rechnet die App nach der Anzahl der Esspapier-Bögen.
+
+## Klick auf die Torte
+
+Ein Klick auf einen Teil der 3D-Vorschau öffnet die passende Einstellung im Bedienfeld und hebt sie kurz hervor.
+Das gilt für Etage, Bordüre, Drip, Schrift, Motiv, Deko, Streusel, Druck, Seitenband und Platte. Bei mehreren Etagen wird die richtige Etage gewählt.
+Mit der Maus zeigt ein Hinweis beim Darüberfahren, was sich dort einstellen lässt.
+
+## Preisprüfung
+
+Die Verwaltung hat den Tab **Preisprüfung**. Dort wird jede Einstellung des Konfigurators einzeln an einer Grundtorte ausprobiert, insgesamt über 90 Fälle.
+Zu jedem Fall siehst du, wie viel Material und Arbeitszeit er kostet und wie sich der Preis ändert.
+Eine Warnung erscheint, sobald eine Option nichts kostet und damit verschenkt würde.
+Der Bereich „Kleine Schritte“ prüft, dass Mengen und Zeiten proportional mitwachsen, zum Beispiel bei 9 statt 8 Erdbeeren oder einem Motiv mit 6 statt 5 cm. Code: `src/kosten/pruefung.ts`.
+
 ## Noch offen
 
 - Modellierte 3D-Figuren (Traktor, Dinos, Einhorn …) gibt es bisher nur als flache Motive.

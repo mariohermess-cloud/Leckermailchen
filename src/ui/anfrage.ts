@@ -1,4 +1,5 @@
 import { archiv, finde } from '../archiv';
+import { galerieMotiv } from '../archiv/galerieBilder';
 import { berechne, euro } from '../kosten/rechner';
 import { kosten } from '../kosten/speicher';
 import type { KuchenKonfig } from '../modell/typen';
@@ -26,8 +27,10 @@ export function zusammenfassung(k: KuchenKonfig): string {
   for (const s of k.schrift) if (s.text.trim()) z.push(`Schrift: „${s.text}“ (${name(archiv.schriften, s.schrift)}, ${farbe(s.farbe)}, ${s.ort})`);
   if (k.aufleger.aktiv) {
     const m = k.aufleger.katalog ? kosten.daten.katalog.find((x) => x.id === k.aufleger.katalog) : null;
-    const motiv = m ? `Katalogmotiv „${m.name}“` : k.aufleger.bild ? 'eigenes Foto (bitte an diese E-Mail anhängen)' : `Motiv „${name(archiv.auflegerMotive, k.aufleger.motiv)}“`;
-    z.push(`Aufleger: ${motiv}`);
+    const g = galerieMotiv(k.aufleger.galerie);
+    const motiv = g ? `Galeriemotiv „${g.name}“ (${g.id})` : m ? `Katalogmotiv „${m.name}“` : k.aufleger.bild ? 'eigenes Foto (bitte an diese E-Mail anhängen)' : `Motiv „${name(archiv.auflegerMotive, k.aufleger.motiv)}“`;
+    const formen = { rund: 'rund', rechteck: 'rechteckig', ganz: 'ganze Oberseite', ohne: 'oben frei' };
+    z.push(`Essbarer Druck: ${motiv} · oben: ${formen[k.aufleger.form]}${k.aufleger.band > 0 ? ` · Seitenband ${Math.round(k.aufleger.band * 100)} % der Höhe` : ''}`);
   }
   for (const s of k.symbole) z.push(`Motiv: ${name(archiv.symbole, s.symbol)} ${farbe(s.farbe)}${s.ort === 'seite' && s.anzahl > 1 ? ` × ${s.anzahl}` : ''}`);
   for (const t of k.topper) z.push(`Deko: ${t.anzahl} × ${name(archiv.topper, t.typ)}`);

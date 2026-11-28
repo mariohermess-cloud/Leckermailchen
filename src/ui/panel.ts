@@ -8,6 +8,7 @@ import {
   neuesSymbol,
 } from '../modell/konfig';
 import type {
+  BedienZiel,
   AuflegerKonfig,
   AuflegerMotiv,
   BorduereKonfig,
@@ -25,6 +26,7 @@ import type {
 import { kosten } from '../kosten/speicher';
 import { berechne, euro } from '../kosten/rechner';
 import { auswahl, farbwahl, feld, h, kacheln, knopf, prozent, regler, schalter, svg, textfeld } from './elemente';
+import { galerieBild, galerieVorschau, motivGalerie } from '../archiv/galerieBilder';
 import { anfrageSenden } from './anfrage';
 import { bildEinlesen } from './bild';
 import type { Store } from './store';
@@ -69,13 +71,13 @@ export class Panel {
   render(): void {
     const scroll = this.host.scrollTop;
     this.host.replaceChildren(
-      h('header', { class: 'kopf' }, h('h1', {}, 'Wunschtorte gestalten'), h('p', {}, 'Vorlage wählen und nach Belieben anpassen.')),
+      h('header', { class: 'kopf' }, h('h1', {}, 'Wunschtorte gestalten'), h('p', {}, 'Vorlage wählen und anpassen. Tipp: Klick auf einen Teil der Torte öffnet die passende Einstellung.')),
       this.abschnitt('themen', 'Vorlagen', this.themen()),
       this.abschnitt('form', 'Form & Größe', this.form()),
       this.abschnitt('ueberzug', 'Teig, Füllung & Überzug', this.ueberzug()),
       this.abschnitt('rand', 'Bordüren & Drip', this.rand()),
       this.abschnitt('schrift', 'Schrift, Namen & Zahlen', this.schrift(), this.k.schrift.length),
-      this.abschnitt('aufleger', 'Fotoaufleger', this.aufleger(), this.k.aufleger.aktiv ? 1 : 0),
+      this.abschnitt('aufleger', 'Motive & Fotodruck', this.aufleger(), this.k.aufleger.aktiv ? 1 : 0),
       this.abschnitt('motive', 'Motive', this.motive(), this.k.symbole.length),
       this.abschnitt('deko', 'Deko & Streusel', this.deko(), this.k.topper.length + (this.k.streusel.typ !== 'keine' ? 1 : 0)),
       this.abschnitt('platte', 'Tortenplatte', this.platte()),
@@ -86,10 +88,24 @@ export class Panel {
     this.host.scrollTop = scroll;
   }
 
+  /** Öffnet den Abschnitt zu einem angeklickten Teil der Torte und hebt das Bedienelement hervor. */
+  springeZu(z: BedienZiel): void {
+    if (z.etage !== undefined) this.store.aktiveEtage = Math.min(z.etage, this.k.etagen.length - 1);
+    this.offen.add(z.abschnitt);
+    this.render();
+    const sektion = this.host.querySelector<HTMLElement>(`[data-abschnitt="${z.abschnitt}"]`);
+    if (!sektion) return;
+    const ziel = (z.anker ? sektion.querySelector<HTMLElement>(`[data-anker="${CSS.escape(z.anker)}"]`) : null) ?? sektion;
+    ziel.scrollIntoView({ block: z.anker ? 'center' : 'start', behavior: 'smooth' });
+    ziel.classList.remove('angesprungen');
+    void ziel.offsetWidth;
+    ziel.classList.add('angesprungen');
+  }
+
   private abschnitt(id: string, titel: string, inhalt: Node[], anzahl = 0): HTMLElement {
     const details = h(
       'details',
-      { class: 'abschnitt', open: this.offen.has(id) },
+      { class: 'abschnitt', open: this.offen.has(id), 'data-abschnitt': id },
       h('summary', {}, h('span', {}, titel), anzahl > 0 ? h('span', { class: 'zahl' }, String(anzahl)) : null),
       h('div', { class: 'abschnitt-inhalt' }, ...inhalt),
     );
@@ -188,6 +204,8 @@ export class Panel {
     ].filter((n): n is HTMLElement => n !== null);
   }
 
+  private galerieThema = 'Alle';
+
   /** Motivkatalog der Backstube (Trend zuerst) und frei gezeichnete Beispielmotive als Bildkacheln. */
   private motivWahl(): HTMLElement {
     const a = this.k.aufleger;
@@ -209,19 +227,42 @@ export class Panel {
         this.umbau((k) => {
           k.aufleger.bild = m.bild;
           k.aufleger.katalog = m.id;
+          k.aufleger.galerie = null;
+        }),
+      );
+    }
+    const themen = [...new Set(motivGalerie.map((m) => m.thema))];
+    const filter = h('div', { class: 'motiv-filter' });
+    for (const t of ['Alle', ...themen]) {
+      const b = h('button', { type: 'button', class: t === this.galerieThema ? 'aktiv' : '' }, t);
+      b.addEventListener('click', () => {
+        this.galerieThema = t;
+        this.render();
+      });
+      filter.append(b);
+    }
+    for (const m of motivGalerie) {
+      if (this.galerieThema !== 'Alle' && m.thema !== this.galerieThema) continue;
+      kachel(m.name, galerieVorschau(m.id), a.galerie === m.id, false, () =>
+        this.umbau((k) => {
+          k.aufleger.bild = galerieBild(m.id);
+          k.aufleger.galerie = m.id;
+          k.aufleger.katalog = null;
         }),
       );
     }
     for (const m of archiv.auflegerMotive) {
+      if (this.galerieThema !== 'Alle') continue;
       kachel(m.name, motivVorschau(m), a.bild === null && a.motiv === m.id, false, () =>
         this.umbau((k) => {
           k.aufleger.bild = null;
           k.aufleger.katalog = null;
+          k.aufleger.galerie = null;
           k.aufleger.motiv = m.id;
         }),
       );
     }
-    return h('div', { class: 'feld' }, h('span', { class: 'feld-name' }, 'Motiv wählen'), raster);
+    return h('div', { class: 'feld' }, h('span', { class: 'feld-name' }, `Motiv wählen (${motivGalerie.length + katalog.length} Motive)`), filter, raster);
   }
 
   private rezeptWahl(i: number): HTMLElement[] {
@@ -242,6 +283,7 @@ export class Panel {
     const teile: Node[] = [
       auswahl(titel, b.typ, archiv.bordueren, (id) => this.umbau((k) => (lies(k.etagen[i]).typ = id))),
     ];
+    (teile[0] as HTMLElement).dataset.anker = titel === 'Bordüre unten' ? 'borduereUnten' : 'borduereOben';
     if (b.typ !== 'keine') teile.push(farbwahl(`Farbe (${titel})`, b.farbe, (hex) => this.setze((k) => (lies(k.etagen[i]).farbe = hex))));
     return teile;
   }
@@ -254,7 +296,7 @@ export class Panel {
       ...this.borduere('Bordüre unten', (e) => e.borduereUnten),
       ...this.borduere('Bordüre oben', (e) => e.borduereOben),
       h('hr', {}),
-      schalter('Drip (Tropfglasur)', drip.aktiv, (an) => this.umbau((k) => (k.etagen[i].drip.aktiv = an))),
+      anker(schalter('Drip (Tropfglasur)', drip.aktiv, (an) => this.umbau((k) => (k.etagen[i].drip.aktiv = an))), 'drip'),
     ];
     if (drip.aktiv) {
       teile.push(
@@ -268,10 +310,10 @@ export class Panel {
 
   /* ---------- Schrift, Namen & Zahlen ---------- */
 
-  private karte(titel: string, inhalt: Node[], entfernen: () => void): HTMLElement {
+  private karte(titel: string, inhalt: Node[], entfernen: () => void, anker?: string): HTMLElement {
     return h(
       'div',
-      { class: 'karte' },
+      { class: 'karte', 'data-anker': anker },
       h('div', { class: 'karte-kopf' }, h('strong', {}, titel), knopf('Entfernen', entfernen, 'klein')),
       ...inhalt,
     );
@@ -324,7 +366,7 @@ export class Panel {
     if (s.ort !== 'stehend' && !(s.ort === 'oben' && s.schild !== 'kein')) {
       teile.push(regler('Bogen', s.bogen, { min: -1, max: 1, schritt: 0.05, format: prozent }, (w) => this.setze((k) => (lies(k).bogen = w))));
     }
-    return this.karte(s.text.trim() || 'Schriftzug', teile, () => this.umbau((k) => k.schrift.splice(index, 1)));
+    return this.karte(s.text.trim() || 'Schriftzug', teile, () => this.umbau((k) => k.schrift.splice(index, 1)), s.uid);
   }
 
   private schrift(): Node[] {
@@ -347,9 +389,9 @@ export class Panel {
   private aufleger(): Node[] {
     const a = this.k.aufleger;
     const lies = (k: KuchenKonfig): AuflegerKonfig => k.aufleger;
-    const teile: Node[] = [schalter('Fotoaufleger verwenden', a.aktiv, (an) => this.umbau((k) => (lies(k).aktiv = an)))];
+    const teile: Node[] = [schalter('Essbaren Druck verwenden', a.aktiv, (an) => this.umbau((k) => (lies(k).aktiv = an)))];
     if (!a.aktiv) {
-      teile.push(h('p', { class: 'hinweis' }, 'Essbarer Aufleger mit eigenem Foto oder Motiv – rund, rechteckig oder über die ganze Torte.'));
+      teile.push(h('p', { class: 'hinweis' }, 'Essbarer Druck mit Motiv oder eigenem Foto – als Aufleger oben, über die ganze Oberseite und/oder als Band rund um die Torte.'));
       return teile;
     }
     teile.push(this.motivWahl());
@@ -361,10 +403,11 @@ export class Panel {
         this.umbau((k) => {
           lies(k).bild = url;
           lies(k).katalog = null;
+          lies(k).galerie = null;
         }),
       );
     });
-    const eigenes = a.bild !== null && a.katalog === null;
+    const eigenes = a.bild !== null && a.katalog === null && a.galerie === null;
     const hochladen = knopf(eigenes ? 'Anderes Foto wählen' : 'Eigenes Foto hochladen', () => datei.click(), 'haupt');
     hochladen.disabled = !a.rechte;
     teile.push(
@@ -386,19 +429,25 @@ export class Panel {
           { id: 'rund', name: 'Rund' },
           { id: 'rechteck', name: 'Rechteckig' },
           { id: 'ganz', name: 'Ganze Oberseite' },
+          { id: 'ohne', name: 'Oben frei (nur Seitenband)' },
         ] as const,
         (form) => this.umbau((k) => (lies(k).form = form)),
       ),
     );
-    if (a.form !== 'ganz') {
+    teile.push(
+      anker(regler('Seitenband rund um die Torte', a.band, { min: 0, max: 1, schritt: 0.05, format: (w) => (w === 0 ? 'aus' : `${Math.round(w * 100)} % der Höhe`) }, (w) =>
+        this.setze((k) => (lies(k).band = w)),
+      ), 'band'),
+    );
+    if (a.form !== 'ganz' && a.form !== 'ohne') {
       teile.push(
         regler('Größe', a.groesse, { min: 0.3, max: 1, schritt: 0.02, format: prozent }, (w) => this.setze((k) => (lies(k).groesse = w))),
         regler('Links ↔ rechts', a.x, { min: -1, max: 1, schritt: 0.02, format: prozent }, (w) => this.setze((k) => (lies(k).x = w))),
         regler('Hinten ↔ vorn', a.y, { min: -1, max: 1, schritt: 0.02, format: prozent }, (w) => this.setze((k) => (lies(k).y = w))),
       );
     }
-    teile.push(schalter('Gespritzter Rand um den Aufleger', a.rand, (an) => this.umbau((k) => (lies(k).rand = an))));
-    if (a.rand) teile.push(farbwahl('Farbe des Rands', a.randFarbe, (hex) => this.setze((k) => (lies(k).randFarbe = hex))));
+    if (a.form !== 'ohne') teile.push(schalter('Gespritzter Rand um den Aufleger', a.rand, (an) => this.umbau((k) => (lies(k).rand = an))));
+    if (a.rand && a.form !== 'ohne') teile.push(farbwahl('Farbe des Rands', a.randFarbe, (hex) => this.setze((k) => (lies(k).randFarbe = hex))));
     return teile;
   }
 
@@ -450,7 +499,7 @@ export class Panel {
       );
     }
     teile.push(regler('Drehung', s.drehung, { min: -180, max: 180, schritt: 5, einheit: '°' }, (w) => this.setze((k) => (lies(k).drehung = w))));
-    return this.karte(eintrag.name, teile, () => this.umbau((k) => k.symbole.splice(index, 1)));
+    return this.karte(eintrag.name, teile, () => this.umbau((k) => k.symbole.splice(index, 1)), s.uid);
   }
 
   private motive(): Node[] {
@@ -482,7 +531,7 @@ export class Panel {
       regler('Anzahl', t.anzahl, { ...GRENZEN.topperAnzahl, schritt: 1 }, (w) => this.setze((k) => (lies(k).anzahl = w))),
     ];
     if (eintrag.faerbbar) teile.push(farbwahl('Farbe', t.farbe, (hex) => this.setze((k) => (lies(k).farbe = hex))));
-    return this.karte(eintrag.name, teile, () => this.umbau((k) => k.topper.splice(index, 1)));
+    return this.karte(eintrag.name, teile, () => this.umbau((k) => k.topper.splice(index, 1)), t.uid);
   }
 
   private deko(): Node[] {
@@ -498,7 +547,7 @@ export class Panel {
       ...this.k.topper.map((t, i) => this.topperKarte(t, i)),
       h('div', { class: 'knopfreihe' }, knopf('+ Deko hinzufügen', () => this.umbau((k) => k.topper.push(neuerTopper())))),
       h('hr', {}),
-      auswahl('Streusel & Rand', s.typ, archiv.streusel, (id) => this.umbau((k) => (k.streusel.typ = id))),
+      anker(auswahl('Streusel & Rand', s.typ, archiv.streusel, (id) => this.umbau((k) => (k.streusel.typ = id))), 'streusel'),
     ];
     if (s.typ !== 'keine') {
       teile.push(
@@ -580,4 +629,9 @@ function motivVorschau(m: AuflegerMotiv): string {
     vorschauen.set(m.id, url);
   }
   return url;
+}
+
+function anker<T extends HTMLElement>(el: T, name: string): T {
+  el.dataset.anker = name;
+  return el;
 }

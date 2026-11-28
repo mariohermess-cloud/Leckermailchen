@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { KuchenKonfig } from '../modell/typen';
+import type { BedienZiel, KuchenKonfig } from '../modell/typen';
 import { buildCake, disposeCake, type CakeBuild } from './cakeBuilder';
 
 /**
@@ -21,6 +21,12 @@ export class Stage {
   private rebuildQueued = false;
   private framed = false;
   private frameKey = '';
+  /** wird aufgerufen, wenn ein Teil der Torte angeklickt wird */
+  onPick: ((ziel: BedienZiel) => void) | null = null;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
+  private readonly tipp: HTMLDivElement;
+  private hoverQueued: PointerEvent | null = null;
 
   constructor(private readonly host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -74,6 +80,37 @@ export class Stage {
     this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
     this.controls.addEventListener('change', () => (this.dirty = true));
 
+    // Klick auf einen Teil der Torte → passende Einstellung im Bedienfeld
+    this.tipp = document.createElement('div');
+    this.tipp.className = 'tipp';
+    this.tipp.hidden = true;
+    host.appendChild(this.tipp);
+    const canvas = this.renderer.domElement;
+    let down: { x: number; y: number } | null = null;
+    canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }));
+    canvas.addEventListener('pointerup', (e) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || e.button !== 0) return;
+      down = null;
+      const z = this.pick(e);
+      if (z && this.onPick) {
+        this.zeigeTipp(e, z.text);
+        if (e.pointerType !== 'mouse') setTimeout(() => (this.tipp.hidden = true), 1800);
+        this.onPick(z);
+      }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || e.buttons !== 0) {
+        this.tipp.hidden = true;
+        return;
+      }
+      this.hoverQueued = e;
+    });
+    canvas.addEventListener('pointerleave', () => {
+      this.hoverQueued = null;
+      this.tipp.hidden = true;
+      canvas.style.cursor = '';
+    });
+
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
     this.renderer.setAnimationLoop(() => this.tick());
@@ -83,6 +120,38 @@ export class Stage {
   show(config: KuchenKonfig): void {
     this.config = config;
     this.rebuildQueued = true;
+  }
+
+  /** Finds the clickable part of the cake under the pointer. */
+  private pick(e: PointerEvent): BedienZiel | null {
+    if (!this.cake) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    for (const hit of this.raycaster.intersectObject(this.cake.group, true)) {
+      let o: THREE.Object3D | null = hit.object;
+      while (o && !o.userData.ziel) o = o.parent;
+      if (o) return o.userData.ziel as BedienZiel;
+    }
+    return null;
+  }
+
+  private zeigeTipp(e: PointerEvent, text: string): void {
+    const r = this.host.getBoundingClientRect();
+    this.tipp.textContent = text;
+    this.tipp.style.left = `${e.clientX - r.left + 14}px`;
+    this.tipp.style.top = `${e.clientY - r.top + 14}px`;
+    this.tipp.hidden = false;
+  }
+
+  private hover(): void {
+    const e = this.hoverQueued;
+    if (!e) return;
+    this.hoverQueued = null;
+    const z = this.pick(e);
+    this.renderer.domElement.style.cursor = z ? 'pointer' : '';
+    if (z) this.zeigeTipp(e, `${z.text} – klicken zum Bearbeiten`);
+    else this.tipp.hidden = true;
   }
 
   /** Moves the camera back to the default three-quarter view. */
@@ -170,6 +239,7 @@ export class Stage {
   }
 
   private tick(): void {
+    this.hover();
     if (this.rebuildQueued) {
       this.rebuildQueued = false;
       this.rebuild();

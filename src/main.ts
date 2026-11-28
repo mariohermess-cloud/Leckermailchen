@@ -24,6 +24,8 @@ const panel = new Panel(document.getElementById('panel')!, store, {
   },
 });
 
+stage.onPick = (ziel) => panel.springeZu(ziel);
+
 // Admin-Seite unter #admin (Zutaten, Rezepte, Preise)
 const app = document.getElementById('app')!;
 const adminHost = document.getElementById('admin')!;

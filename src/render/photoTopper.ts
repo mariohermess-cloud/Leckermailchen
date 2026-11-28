@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { AuflegerKonfig, AuflegerMotiv } from '../modell/typen';
 import { decoMaterial } from './materials';
 import { topPosition, type TopArea } from './motifs';
+import type { TierSurface } from './tierSurface';
 import { emptySample, insetOutline, makeOutline, pointInOutline, sampleOutline, type Outline, type Point2 } from './outline';
 
 /**
@@ -28,6 +29,7 @@ function sampleTexture(motiv: AuflegerMotiv): Loaded {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 8;
+    texture.wrapS = THREE.RepeatWrapping;
     entry = { texture, aspect: 1 };
     samples.set(motiv.id, entry);
   }
@@ -49,6 +51,7 @@ function uploadTexture(dataUrl: string, onReady: () => void): Loaded | null {
     const texture = new THREE.Texture(image);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 8;
+    texture.wrapS = THREE.RepeatWrapping;
     texture.needsUpdate = true;
     uploads.set(dataUrl, { texture, aspect: image.naturalWidth / Math.max(1, image.naturalHeight) });
     onReady();
@@ -56,6 +59,64 @@ function uploadTexture(dataUrl: string, onReady: () => void): Loaded | null {
   image.onerror = () => uploads.delete(dataUrl);
   image.src = dataUrl;
   return null;
+}
+
+function printTexture(cfg: AuflegerKonfig, motiv: AuflegerMotiv, onReady: () => void): Loaded {
+  return (cfg.bild ? uploadTexture(cfg.bild, onReady) : null) ?? sampleTexture(motiv);
+}
+
+/**
+ * Printed edible band wrapped around the side wall of a tier, from the bottom up to
+ * `cfg.band` of the straight wall. The picture keeps its proportions and repeats around the cake.
+ */
+export function buildSideBand(cfg: AuflegerKonfig, motiv: AuflegerMotiv, surface: TierSurface, onReady: () => void): THREE.Mesh | null {
+  if (!cfg.aktiv || cfg.band <= 0) return null;
+  const loaded = printTexture(cfg, motiv, onReady);
+  const o = surface.outline;
+  const height = Math.max(0.5, surface.sideHeight * Math.min(1, cfg.band) - 0.05);
+  const y0 = surface.y0 + 0.05;
+  const repeats = Math.max(1, Math.round(o.length / (height * loaded.aspect)));
+  const off = 0.03;
+  const position: number[] = [];
+  const normal: number[] = [];
+  const uv: number[] = [];
+  const s = emptySample();
+  const n = Math.max(64, Math.ceil(o.length / 0.5));
+  for (let i = 0; i <= n; i++) {
+    sampleOutline(o, (i / n) * o.length, s);
+    const x = s.x + s.nx * off;
+    const z = s.z + s.nz * off;
+    const u = (i / n) * repeats;
+    position.push(x, y0, z, x, y0 + height, z);
+    normal.push(s.nx, 0, s.nz, s.nx, 0, s.nz);
+    uv.push(u, 0, u, 1);
+  }
+  const index: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    index.push(a, c, b, b, c, d);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshPhysicalMaterial({
+      map: loaded.texture,
+      roughness: 0.5,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.4,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  mesh.userData.noShadow = true;
+  mesh.userData.keepTexture = true;
+  return mesh;
 }
 
 /** Outline points of the print, centred on the origin. */
@@ -91,9 +152,9 @@ export function buildPhotoTopper(
   fillet: number,
   onReady: () => void,
 ): THREE.Group | null {
-  if (!cfg.aktiv) return null;
+  if (!cfg.aktiv || cfg.form === 'ohne') return null;
   const group = new THREE.Group();
-  const loaded = (cfg.bild ? uploadTexture(cfg.bild, onReady) : null) ?? sampleTexture(motiv);
+  const loaded = printTexture(cfg, motiv, onReady);
 
   const area = top.outline;
   const halfW = (area.maxX - area.minX) / 2;
