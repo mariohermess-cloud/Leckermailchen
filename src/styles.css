@@ -163,3 +163,10 @@ textarea, input[type='date'], input[type='email'] { font: inherit; padding: 8px 
 .admin-ok { background: #eaf6ec; border: 1px solid #b6dcbc; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; }
 .pruef-tabelle td.status { width: 26px; text-align: center; font-weight: 700; }
 .pruef-tabelle tr.warnung td { background: #fff6e0; }
+.allergie-wahl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.zuordnung { min-width: 0; }
+.allergie-zeile { display: grid; grid-template-columns: auto auto 1fr auto; gap: 6px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--rand); }
+.allergie-zeile > input[type='text'] { grid-column: 1 / -1; padding: 5px 7px; font-weight: 600; }
+.allergie-zeile .zahlfeld { width: 64px; }
+.eil-zeile { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; align-items: center; font-size: 14px; }
+.eil-zeile .zahlfeld { width: 60px; }

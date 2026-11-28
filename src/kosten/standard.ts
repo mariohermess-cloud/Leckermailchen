@@ -256,6 +256,13 @@ export function standardDaten(): KostenDaten {
         { tage: 6, prozent: 15 },
       ],
       minVorlauf: 1,
+      allergieOptionen: [
+        { id: 'glutenfrei', name: 'Glutenfrei', prozent: 40, minuten: 30, aktiv: true },
+        { id: 'laktosefrei', name: 'Laktosefrei', prozent: 20, minuten: 10, aktiv: true },
+        { id: 'vegan', name: 'Vegan', prozent: 35, minuten: 20, aktiv: true },
+        { id: 'eifrei', name: 'Ohne Ei', prozent: 15, minuten: 15, aktiv: true },
+        { id: 'nussfrei', name: 'Ohne Nüsse', prozent: 0, minuten: 20, aktiv: true },
+      ],
       mindestpreis: 35,
       portionFlaeche: 33,
       preisAnzeigen: true,

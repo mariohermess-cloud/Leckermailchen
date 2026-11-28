@@ -126,6 +126,7 @@ export function leereKonfig(): KuchenKonfig {
     aufleger: keinAufleger(),
     platte: { typ: 'gold' },
     bestellung: keineBestellung(),
+    allergien: [],
     seed: 1,
   };
 }
@@ -189,6 +190,7 @@ export function bereinige(k: KuchenKonfig): KuchenKonfig {
   k.bestellung = { ...keineBestellung(), ...(k.bestellung ?? {}) };
   k.bestellung.km = begrenze(Math.round(k.bestellung.km), 0, 200);
   if (!k.bestellung.lieferung) k.bestellung.aufbau = false;
+  k.allergien = Array.isArray(k.allergien) ? [...new Set(k.allergien.filter((a) => typeof a === 'string'))] : [];
   return k;
 }
 

@@ -41,6 +41,7 @@ function ergaenze(roh: Partial<KostenDaten>): KostenDaten {
       ...ei,
       minuten: { ...s.einstellungen.minuten, ...ei.minuten },
       eilStufen: Array.isArray(ei.eilStufen) ? ei.eilStufen : s.einstellungen.eilStufen,
+      allergieOptionen: Array.isArray(ei.allergieOptionen) ? ei.allergieOptionen : s.einstellungen.allergieOptionen,
       formMinuten: { ...s.einstellungen.formMinuten, ...ei.formMinuten },
       ueberzugMinuten: {
         ...s.einstellungen.ueberzugMinuten,

@@ -180,6 +180,8 @@ export interface KuchenKonfig {
   aufleger: AuflegerKonfig;
   platte: PlatteKonfig;
   bestellung: BestellKonfig;
+  /** ids gewählter Allergie-/Ernährungswünsche (aus den Kostendaten, z. B. 'glutenfrei') */
+  allergien: string[];
   /** Startwert für alle Zufallsverteilungen (Tropfen, Streusel …) – gleicher Wert = gleiches Bild */
   seed: number;
 }
