@@ -196,7 +196,10 @@ async function wunsch(request: Request, env: Env, cors: Record<string, string>):
     return json({ vorschlag: JSON.parse(textBlock.text) }, 200, cors);
   } catch (fehler) {
     if (fehler instanceof Anthropic.RateLimitError) return json({ fehler: 'Gerade sind viele Anfragen unterwegs – bitte gleich noch einmal versuchen.' }, 503, cors);
-    if (fehler instanceof Anthropic.APIError) return json({ fehler: `KI-Dienst nicht erreichbar (${fehler.status ?? 'Netzwerk'}).` }, 502, cors);
+    if (fehler instanceof Anthropic.APIError) {
+      console.error('Anthropic-Fehler', fehler.status, fehler.message);
+      return json({ fehler: `KI-Dienst nicht erreichbar (${fehler.status ?? 'Netzwerk'}).`, detail: String(fehler.message).slice(0, 500) }, 502, cors);
+    }
     return json({ fehler: 'Unerwarteter Fehler.' }, 500, cors);
   }
 }
