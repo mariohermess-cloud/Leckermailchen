@@ -25,6 +25,7 @@ import type {
 import { kosten } from '../kosten/speicher';
 import { berechne, euro } from '../kosten/rechner';
 import { auswahl, farbwahl, feld, h, kacheln, knopf, prozent, regler, schalter, svg, textfeld } from './elemente';
+import { galerieBild, galerieVorschau, motivGalerie } from '../archiv/galerieBilder';
 import { anfrageSenden } from './anfrage';
 import { bildEinlesen } from './bild';
 import type { Store } from './store';
@@ -75,7 +76,7 @@ export class Panel {
       this.abschnitt('ueberzug', 'Teig, Füllung & Überzug', this.ueberzug()),
       this.abschnitt('rand', 'Bordüren & Drip', this.rand()),
       this.abschnitt('schrift', 'Schrift, Namen & Zahlen', this.schrift(), this.k.schrift.length),
-      this.abschnitt('aufleger', 'Fotoaufleger', this.aufleger(), this.k.aufleger.aktiv ? 1 : 0),
+      this.abschnitt('aufleger', 'Motive & Fotodruck', this.aufleger(), this.k.aufleger.aktiv ? 1 : 0),
       this.abschnitt('motive', 'Motive', this.motive(), this.k.symbole.length),
       this.abschnitt('deko', 'Deko & Streusel', this.deko(), this.k.topper.length + (this.k.streusel.typ !== 'keine' ? 1 : 0)),
       this.abschnitt('platte', 'Tortenplatte', this.platte()),
@@ -188,6 +189,8 @@ export class Panel {
     ].filter((n): n is HTMLElement => n !== null);
   }
 
+  private galerieThema = 'Alle';
+
   /** Motivkatalog der Backstube (Trend zuerst) und frei gezeichnete Beispielmotive als Bildkacheln. */
   private motivWahl(): HTMLElement {
     const a = this.k.aufleger;
@@ -209,19 +212,42 @@ export class Panel {
         this.umbau((k) => {
           k.aufleger.bild = m.bild;
           k.aufleger.katalog = m.id;
+          k.aufleger.galerie = null;
+        }),
+      );
+    }
+    const themen = [...new Set(motivGalerie.map((m) => m.thema))];
+    const filter = h('div', { class: 'motiv-filter' });
+    for (const t of ['Alle', ...themen]) {
+      const b = h('button', { type: 'button', class: t === this.galerieThema ? 'aktiv' : '' }, t);
+      b.addEventListener('click', () => {
+        this.galerieThema = t;
+        this.render();
+      });
+      filter.append(b);
+    }
+    for (const m of motivGalerie) {
+      if (this.galerieThema !== 'Alle' && m.thema !== this.galerieThema) continue;
+      kachel(m.name, galerieVorschau(m.id), a.galerie === m.id, false, () =>
+        this.umbau((k) => {
+          k.aufleger.bild = galerieBild(m.id);
+          k.aufleger.galerie = m.id;
+          k.aufleger.katalog = null;
         }),
       );
     }
     for (const m of archiv.auflegerMotive) {
+      if (this.galerieThema !== 'Alle') continue;
       kachel(m.name, motivVorschau(m), a.bild === null && a.motiv === m.id, false, () =>
         this.umbau((k) => {
           k.aufleger.bild = null;
           k.aufleger.katalog = null;
+          k.aufleger.galerie = null;
           k.aufleger.motiv = m.id;
         }),
       );
     }
-    return h('div', { class: 'feld' }, h('span', { class: 'feld-name' }, 'Motiv wählen'), raster);
+    return h('div', { class: 'feld' }, h('span', { class: 'feld-name' }, `Motiv wählen (${motivGalerie.length + katalog.length} Motive)`), filter, raster);
   }
 
   private rezeptWahl(i: number): HTMLElement[] {
@@ -347,9 +373,9 @@ export class Panel {
   private aufleger(): Node[] {
     const a = this.k.aufleger;
     const lies = (k: KuchenKonfig): AuflegerKonfig => k.aufleger;
-    const teile: Node[] = [schalter('Fotoaufleger verwenden', a.aktiv, (an) => this.umbau((k) => (lies(k).aktiv = an)))];
+    const teile: Node[] = [schalter('Essbaren Druck verwenden', a.aktiv, (an) => this.umbau((k) => (lies(k).aktiv = an)))];
     if (!a.aktiv) {
-      teile.push(h('p', { class: 'hinweis' }, 'Essbarer Aufleger mit eigenem Foto oder Motiv – rund, rechteckig oder über die ganze Torte.'));
+      teile.push(h('p', { class: 'hinweis' }, 'Essbarer Druck mit Motiv oder eigenem Foto – als Aufleger oben, über die ganze Oberseite und/oder als Band rund um die Torte.'));
       return teile;
     }
     teile.push(this.motivWahl());
@@ -361,10 +387,11 @@ export class Panel {
         this.umbau((k) => {
           lies(k).bild = url;
           lies(k).katalog = null;
+          lies(k).galerie = null;
         }),
       );
     });
-    const eigenes = a.bild !== null && a.katalog === null;
+    const eigenes = a.bild !== null && a.katalog === null && a.galerie === null;
     const hochladen = knopf(eigenes ? 'Anderes Foto wählen' : 'Eigenes Foto hochladen', () => datei.click(), 'haupt');
     hochladen.disabled = !a.rechte;
     teile.push(
@@ -386,19 +413,25 @@ export class Panel {
           { id: 'rund', name: 'Rund' },
           { id: 'rechteck', name: 'Rechteckig' },
           { id: 'ganz', name: 'Ganze Oberseite' },
+          { id: 'ohne', name: 'Oben frei (nur Seitenband)' },
         ] as const,
         (form) => this.umbau((k) => (lies(k).form = form)),
       ),
     );
-    if (a.form !== 'ganz') {
+    teile.push(
+      regler('Seitenband rund um die Torte', a.band, { min: 0, max: 1, schritt: 0.05, format: (w) => (w === 0 ? 'aus' : `${Math.round(w * 100)} % der Höhe`) }, (w) =>
+        this.setze((k) => (lies(k).band = w)),
+      ),
+    );
+    if (a.form !== 'ganz' && a.form !== 'ohne') {
       teile.push(
         regler('Größe', a.groesse, { min: 0.3, max: 1, schritt: 0.02, format: prozent }, (w) => this.setze((k) => (lies(k).groesse = w))),
         regler('Links ↔ rechts', a.x, { min: -1, max: 1, schritt: 0.02, format: prozent }, (w) => this.setze((k) => (lies(k).x = w))),
         regler('Hinten ↔ vorn', a.y, { min: -1, max: 1, schritt: 0.02, format: prozent }, (w) => this.setze((k) => (lies(k).y = w))),
       );
     }
-    teile.push(schalter('Gespritzter Rand um den Aufleger', a.rand, (an) => this.umbau((k) => (lies(k).rand = an))));
-    if (a.rand) teile.push(farbwahl('Farbe des Rands', a.randFarbe, (hex) => this.setze((k) => (lies(k).randFarbe = hex))));
+    if (a.form !== 'ohne') teile.push(schalter('Gespritzter Rand um den Aufleger', a.rand, (an) => this.umbau((k) => (lies(k).rand = an))));
+    if (a.rand && a.form !== 'ohne') teile.push(farbwahl('Farbe des Rands', a.randFarbe, (hex) => this.setze((k) => (lies(k).randFarbe = hex))));
     return teile;
   }
 

@@ -7,7 +7,7 @@ import { buildLettering, loadFont } from './lettering';
 import { coatingMaterial, dripMaterial } from './materials';
 import { buildMotif, type TopArea } from './motifs';
 import { makeOutline, scaleOutline, type Outline } from './outline';
-import { buildPhotoTopper } from './photoTopper';
+import { buildPhotoTopper, buildSideBand } from './photoTopper';
 import { buildBorder } from './piping';
 import { mulberry32 } from './random';
 import { buildSprinkles } from './sprinkles';
@@ -66,6 +66,9 @@ export function buildCake(cfg: KuchenKonfig, requestRebuild: () => void): CakeBu
     if (etage.drip.aktiv) {
       group.add(new THREE.Mesh(buildDrip(surface, etage.drip, rng), dripMaterial(etage.drip.farbe)));
     }
+
+    const band = buildSideBand(cfg.aufleger, finde(archiv.auflegerMotive, cfg.aufleger.motiv), surface, requestRebuild);
+    if (band) group.add(band);
 
     const unten = buildBorder(surface, 'unten', finde(archiv.bordueren, etage.borduereUnten.typ), etage.borduereUnten.farbe, rng);
     if (unten) group.add(unten);

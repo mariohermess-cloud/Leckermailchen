@@ -42,6 +42,8 @@ export const keinAufleger = (): AuflegerKonfig => ({
   randFarbe: '#f6f3ee',
   katalog: null,
   rechte: false,
+  galerie: null,
+  band: 0,
 });
 
 export function neueEtage(teil: Partial<EtageKonfig> = {}): EtageKonfig {
@@ -175,6 +177,7 @@ export function bereinige(k: KuchenKonfig): KuchenKonfig {
   k.aufleger.groesse = begrenze(k.aufleger.groesse, 0.3, 1);
   k.aufleger.x = begrenze(k.aufleger.x, -1, 1);
   k.aufleger.y = begrenze(k.aufleger.y, -1, 1);
+  k.aufleger.band = begrenze(k.aufleger.band, 0, 1);
   for (const t of k.topper) {
     t.anzahl = begrenze(Math.round(t.anzahl), GRENZEN.topperAnzahl.min, GRENZEN.topperAnzahl.max);
   }

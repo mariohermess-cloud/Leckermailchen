@@ -124,7 +124,8 @@ export interface SchriftKonfig {
 /** Essbarer Fotoaufleger (Tortenaufleger) auf der obersten Etage. */
 export interface AuflegerKonfig {
   aktiv: boolean;
-  form: 'rund' | 'rechteck' | 'ganz';
+  /** ohne = nur Seitenband, oben kein Aufleger */
+  form: 'rund' | 'rechteck' | 'ganz' | 'ohne';
   /** 0.3…1: Größe relativ zur Oberseite */
   groesse: number;
   /** eigenes Bild als Data-URL; null = Platzhalter-Motiv */
@@ -141,6 +142,10 @@ export interface AuflegerKonfig {
   katalog: string | null;
   /** Kunde hat bestätigt, die Rechte am hochgeladenen Bild zu besitzen */
   rechte: boolean;
+  /** id eines Motivs aus der Motivgalerie (null = keins) */
+  galerie: string | null;
+  /** Seitenband rund um alle Etagen: 0 = aus, sonst Anteil der Etagenhöhe (0.2…1) */
+  band: number;
 }
 
 export interface PlatteKonfig {

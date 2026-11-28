@@ -175,7 +175,15 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     }
   }
 
-  if (k.aufleger.aktiv) {
+  if (k.aufleger.aktiv && k.aufleger.band > 0) {
+    // Seitenband: Esspapier-Bögen (ca. 28 × 19 cm nutzbar) für den Umfang aller Etagen
+    let bandFlaeche = 0;
+    for (const e of k.etagen) bandFlaeche += einheit.umfang * (e.durchmesser / 2) * e.hoehe * k.aufleger.band;
+    const boegen = Math.ceil(bandFlaeche / (28 * 19));
+    verwende(zo.aufleger, { stueck: boegen }, 'Deko', `Seitenband (${boegen} ${boegen === 1 ? 'Bogen' : 'Bögen'})`);
+    minuten += m.aufleger * k.etagen.length;
+  }
+  if (k.aufleger.aktiv && k.aufleger.form !== 'ohne') {
     verwende(zo.aufleger, { stueck: 1 }, 'Deko', 'Fotoaufleger');
     minuten += m.aufleger;
     if (k.aufleger.katalog) {

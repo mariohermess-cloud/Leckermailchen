@@ -57,6 +57,14 @@ Code: `src/kosten/` (Modell, Beispieldaten, Rechner, Speicher), `src/ui/admin.ts
   Er öffnet das E-Mail-Programm mit der fertigen Tortenbeschreibung, dem Wunschtext und dem Termin.
 - KI-Prompts für eigene Figuren und Themenbilder: [`docs/ki-prompts.md`](docs/ki-prompts.md).
 
+## Motivgalerie & Seitenband
+
+- 87 fertige Druckmotive aus dem Ordner `Motive/`, mit Themenfilter im Abschnitt „Motive & Fotodruck“.
+  Die Bilder liegen verkleinert in `public/motive/` (1024 px) und als Vorschau in `src/assets/motive-klein/`, die Liste in `src/archiv/motivgalerie.ts`.
+  Drei Bilder mit erkennbaren geschützten Figuren wurden nicht übernommen.
+- Das Motiv lässt sich oben platzieren (rund, rechteckig, ganze Oberseite oder oben frei) und zusätzlich als **Seitenband** rund um alle Etagen (Höhe einstellbar).
+  Die Kosten des Seitenbands rechnet die App nach der Anzahl der Esspapier-Bögen.
+
 ## Noch offen
 
 - Modellierte 3D-Figuren (Traktor, Dinos, Einhorn …) gibt es bisher nur als flache Motive.
