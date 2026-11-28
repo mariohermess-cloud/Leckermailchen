@@ -55,6 +55,15 @@ const REF_FLAECHE = Math.PI * 13 * 13 + 2 * Math.PI * 13 * 8;
 const REF_UMFANG = 2 * Math.PI * 13;
 const zahl = (w: number, stellen = 0) => w.toLocaleString('de-DE', { maximumFractionDigits: stellen });
 
+/** ganze Tage von heute bis zum Termin (null = kein gültiger Termin) */
+export function tageBis(termin: string, heute = new Date()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(termin);
+  if (!m) return null;
+  const ziel = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const start = Date.UTC(heute.getFullYear(), heute.getMonth(), heute.getDate());
+  return Math.round((ziel - start) / 86400000);
+}
+
 function hell(hex: string): number {
   const n = parseInt(hex.slice(1), 16);
   return Math.min((n >> 16) & 255, (n >> 8) & 255, n & 255);
@@ -64,7 +73,7 @@ function zeichen(text: string): number {
   return [...text.replace(/\s/g, '')].length;
 }
 
-export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
+export function berechne(k: KuchenKonfig, daten: KostenDaten, heute = new Date()): Kalkulation {
   const posten: Posten[] = [];
   const verbrauch = new Map<string, ZutatVerbrauch>();
   const hinweise: string[] = [];
@@ -254,10 +263,31 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
   const arbeit = (minuten / 60) * e.stundensatz;
   const selbstkosten = zutatenSumme + arbeit;
   const aufschlag = selbstkosten * (e.aufschlag / 100);
-  const netto = selbstkosten + aufschlag;
+  const kuchenNetto = selbstkosten + aufschlag;
+
+  // Zuschläge: Eilauftrag (Prozent auf den Tortenpreis), Lieferung und Aufbau
+  const b = k.bestellung;
+  const tageBisTermin = tageBis(b.termin, heute);
+  let eilProzent = 0;
+  if (tageBisTermin !== null) {
+    if (tageBisTermin < 0) hinweise.push('Der Wunschtermin liegt in der Vergangenheit');
+    else if (tageBisTermin < e.minVorlauf) hinweise.push(`Weniger als ${e.minVorlauf} Tag(e) Vorlauf – nur nach Rücksprache`);
+    const stufe = [...e.eilStufen].sort((x, y) => x.tage - y.tage).find((s) => tageBisTermin <= s.tage);
+    if (stufe && tageBisTermin >= 0) eilProzent = stufe.prozent;
+  }
+  const eilzuschlag = kuchenNetto * (eilProzent / 100);
+  const lieferung = b.lieferung ? e.lieferGrund + e.lieferProKm * b.km : 0;
+  const aufbau = b.lieferung && b.aufbau ? (e.aufbauMinuten / 60) * e.stundensatz : 0;
+  if (b.lieferung && b.km > e.lieferMaxKm) hinweise.push(`Lieferung über ${e.lieferMaxKm} km nur auf Anfrage`);
+  const zuschlaege = eilzuschlag + lieferung + aufbau;
+
+  const netto = kuchenNetto + zuschlaege;
   const mwst = netto * (e.mwst / 100);
   const brutto = netto + mwst;
-  const gerundet = e.rundung > 0 ? Math.ceil(brutto / e.rundung - 1e-9) * e.rundung : brutto;
+  // Mindestpreis gilt für die Torte, Zuschläge kommen obendrauf
+  const kuchenBrutto = kuchenNetto * (1 + e.mwst / 100);
+  const vorRundung = Math.max(e.mindestpreis, kuchenBrutto) + zuschlaege * (1 + e.mwst / 100);
+  const gerundet = e.rundung > 0 ? Math.ceil(vorRundung / e.rundung - 1e-9) * e.rundung : vorRundung;
 
   return {
     posten,
@@ -270,7 +300,12 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     netto,
     mwst,
     brutto,
-    preis: Math.max(e.mindestpreis, gerundet),
+    eilzuschlag,
+    eilProzent,
+    lieferung,
+    aufbau,
+    tageBisTermin,
+    preis: gerundet,
     portionen: Math.max(1, Math.round(portionsFlaeche / Math.max(1, e.portionFlaeche))),
     hinweise: [...new Set(hinweise)],
   };

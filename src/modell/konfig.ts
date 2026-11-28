@@ -1,5 +1,6 @@
 import type {
   AuflegerKonfig,
+  BestellKonfig,
   BorduereKonfig,
   DripKonfig,
   EtageKonfig,
@@ -45,6 +46,8 @@ export const keinAufleger = (): AuflegerKonfig => ({
   galerie: null,
   band: 0,
 });
+
+export const keineBestellung = (): BestellKonfig => ({ termin: '', lieferung: false, km: 10, aufbau: false });
 
 export function neueEtage(teil: Partial<EtageKonfig> = {}): EtageKonfig {
   return {
@@ -122,6 +125,7 @@ export function leereKonfig(): KuchenKonfig {
     schrift: [],
     aufleger: keinAufleger(),
     platte: { typ: 'gold' },
+    bestellung: keineBestellung(),
     seed: 1,
   };
 }
@@ -182,6 +186,9 @@ export function bereinige(k: KuchenKonfig): KuchenKonfig {
     t.anzahl = begrenze(Math.round(t.anzahl), GRENZEN.topperAnzahl.min, GRENZEN.topperAnzahl.max);
   }
   k.streusel.menge = begrenze(k.streusel.menge, 0, 1);
+  k.bestellung = { ...keineBestellung(), ...(k.bestellung ?? {}) };
+  k.bestellung.km = begrenze(Math.round(k.bestellung.km), 0, 200);
+  if (!k.bestellung.lieferung) k.bestellung.aufbau = false;
   return k;
 }
 

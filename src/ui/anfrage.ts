@@ -36,13 +36,17 @@ export function zusammenfassung(k: KuchenKonfig): string {
   for (const t of k.topper) z.push(`Deko: ${t.anzahl} × ${name(archiv.topper, t.typ)}`);
   if (k.streusel.typ !== 'keine') z.push(`Streusel: ${name(archiv.streusel, k.streusel.typ)}`);
   z.push(`Platte: ${name(archiv.platten, k.platte.typ)}`);
+  const b = k.bestellung;
+  z.push(b.lieferung ? `Übergabe: Lieferung, ca. ${b.km} km${b.aufbau ? ', mit Aufbau vor Ort' : ''}` : 'Übergabe: Abholung');
   const kalk = berechne(k, kosten.daten);
-  z.push(`Richtpreis: ca. ${euro(kalk.preis)} für ca. ${kalk.portionen} Stück`);
+  const extras = [kalk.eilProzent ? `${kalk.eilProzent} % Eilzuschlag` : '', kalk.lieferung ? 'Lieferung' : '', kalk.aufbau ? 'Aufbau' : ''].filter(Boolean);
+  z.push(`Richtpreis: ca. ${euro(kalk.preis)} für ca. ${kalk.portionen} Stück${extras.length ? ` (inkl. ${extras.join(', ')})` : ''}`);
   return z.join('\n');
 }
 
 /** Öffnet das E-Mail-Programm mit einer vorausgefüllten Anfrage. */
-export function anfrageSenden(k: KuchenKonfig, wunsch: string, datum: string): void {
+export function anfrageSenden(k: KuchenKonfig, wunsch: string): void {
+  const datum = k.bestellung.termin;
   const an = kosten.daten.einstellungen.anfrageEmail.trim();
   if (!an) return;
   const text = [

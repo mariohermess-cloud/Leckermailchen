@@ -501,7 +501,7 @@ export class AdminSeite {
 
   private kalkulation(): Node[] {
     const e = this.d.einstellungen;
-    const feld = (name: string, key: keyof Omit<Einstellungen, 'minuten' | 'preisAnzeigen' | 'anfrageEmail' | 'formMinuten' | 'ueberzugMinuten'>, einheit: string) =>
+    const feld = (name: string, key: keyof Omit<Einstellungen, 'minuten' | 'preisAnzeigen' | 'anfrageEmail' | 'formMinuten' | 'ueberzugMinuten' | 'eilStufen'>, einheit: string) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e[key], (w) => ((e[key] = w), this.speichern())), ` ${einheit}`));
     const minute = (name: string, key: keyof Arbeitszeit) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e.minuten[key], (w) => ((e.minuten[key] = w), this.speichern())), ' min'));
@@ -556,7 +556,38 @@ export class AdminSeite {
         h(
           'fieldset',
           { class: 'zuordnung' },
-          h('legend', {}, 'Zuschlag je Etage nach Form'),
+          h('legend', {}, 'Lieferung & Aufbau'),
+          feld('Pauschale je Lieferung', 'lieferGrund', '€'),
+          feld('je km (einfache Strecke)', 'lieferProKm', '€'),
+          feld('Lieferung bis maximal', 'lieferMaxKm', 'km'),
+          feld('Aufbau vor Ort', 'aufbauMinuten', 'min'),
+          h('p', { class: 'admin-hilfe' }, 'Beispiel 15 km: Pauschale + 15 × km-Preis. Der Aufbau wird mit dem Stundensatz berechnet.'),
+        ),
+        h(
+          'fieldset',
+          { class: 'zuordnung' },
+          h('legend', {}, 'Eilzuschlag'),
+          ...e.eilStufen.map((stufe, i) =>
+            h(
+              'label',
+              { class: 'zuordnung-zeile' },
+              h('span', { class: 'nowrap' }, 'Termin in höchstens ', zahlFeld(stufe.tage, (w) => ((e.eilStufen[i].tage = Math.round(w)), this.speichern())), ' Tagen'),
+              h('span', { class: 'nowrap' }, '+ ', zahlFeld(stufe.prozent, (w) => ((e.eilStufen[i].prozent = w), this.speichern())), ' %'),
+            ),
+          ),
+          h(
+            'div',
+            { class: 'knopfreihe' },
+            knopf('+ Stufe', () => (e.eilStufen.push({ tage: 10, prozent: 5 }), this.speichern(), this.render()), 'klein'),
+            e.eilStufen.length ? knopf('– Stufe', () => (e.eilStufen.pop(), this.speichern(), this.render()), 'klein') : null,
+          ),
+          feld('Mindestvorlauf', 'minVorlauf', 'Tage'),
+          h('p', { class: 'admin-hilfe' }, 'Der Prozentsatz gilt auf den Tortenpreis (ohne Lieferung). Bei kürzerem Vorlauf als dem Mindestvorlauf sieht der Kunde „nur nach Rücksprache“.'),
+        ),
+        h(
+          'fieldset',
+          { class: 'zuordnung' },
+          h('legend', {}, 'Zuschlag je Etage nach Form (min)'),
           ...archiv.formen.map((f) =>
             h('label', { class: 'zuordnung-zeile' }, h('span', {}, f.name), h('span', { class: 'nowrap' }, zahlFeld(e.formMinuten[f.id] ?? 0, (w) => ((e.formMinuten[f.id] = w), this.speichern())), ' min')),
           ),
@@ -578,7 +609,7 @@ export class AdminSeite {
 
   private pruefung(): Node[] {
     const punkte = preisPruefung(this.d);
-    const offen = punkte.filter((p) => !p.kostenlos && p.material < 0.005 && p.minuten <= 0);
+    const offen = punkte.filter((p) => !p.kostenlos && p.material < 0.005 && p.minuten <= 0 && p.zuschlag < 0.005);
     const tbody = h('tbody', {});
     let bereich = '';
     for (const p of punkte) {
@@ -586,7 +617,7 @@ export class AdminSeite {
         bereich = p.bereich;
         tbody.append(h('tr', { class: 'gruppe' }, h('th', { colspan: 5 }, bereich)));
       }
-      const status = p.kostenlos ? '–' : p.material >= 0.005 || p.minuten > 0 ? (p.preis >= 0.005 ? '✓' : '↓') : '⚠';
+      const status = p.kostenlos ? '–' : p.material >= 0.005 || p.minuten > 0 || p.zuschlag >= 0.005 ? (p.preis >= 0.005 ? '✓' : '↓') : '⚠';
       const klasse = status === '⚠' ? 'warnung' : status === '↓' ? 'leise' : '';
       tbody.append(
         h(
@@ -594,7 +625,7 @@ export class AdminSeite {
           { class: klasse },
           h('td', { class: 'status' }, status),
           h('td', {}, p.name, p.kostenlos ? h('span', { class: 'leise' }, ` (kostet bewusst nichts: ${p.kostenlos})`) : null),
-          h('td', { class: 'rechts' }, p.material ? euro(p.material) : '–'),
+          h('td', { class: 'rechts' }, p.material ? euro(p.material) : p.zuschlag ? `${euro(p.zuschlag)} Zuschlag` : '–'),
           h('td', { class: 'rechts leise nowrap' }, p.minuten ? `${zahl(p.minuten, 0)} min` : '–'),
           h('td', { class: 'rechts' }, `${p.preis >= 0 ? '+' : ''}${euro(p.preis)}`),
         ),
@@ -662,6 +693,9 @@ export class AdminSeite {
               zeile(`Arbeitszeit ${zahl(k.minuten / 60, 1)} h × ${euro(e.stundensatz)}`, euro(k.arbeit)),
               zeile('Selbstkosten', euro(k.selbstkosten), 'stark'),
               zeile(`Aufschlag ${zahl(e.aufschlag)} %`, euro(k.aufschlag)),
+              ...(k.eilzuschlag ? [zeile(`Eilzuschlag ${zahl(k.eilProzent)} % (${k.tageBisTermin} Tage bis Termin)`, euro(k.eilzuschlag))] : []),
+              ...(k.lieferung ? [zeile(`Lieferung ${this.aktuelleTorte().bestellung.km} km`, euro(k.lieferung))] : []),
+              ...(k.aufbau ? [zeile('Aufbau vor Ort', euro(k.aufbau))] : []),
               zeile('Netto', euro(k.netto)),
               zeile(`MwSt. ${zahl(e.mwst)} %`, euro(k.mwst)),
               zeile('Brutto', euro(k.brutto)),
