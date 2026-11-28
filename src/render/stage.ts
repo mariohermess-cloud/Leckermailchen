@@ -161,10 +161,39 @@ export class Stage {
     this.rebuildQueued = true;
   }
 
+  /** The 3D model of the current cake (built on demand), e.g. for AR export. */
+  get torte(): THREE.Group | null {
+    if (this.rebuildQueued && this.config) {
+      this.rebuildQueued = false;
+      this.rebuild();
+    }
+    return this.cake?.group ?? null;
+  }
+
   /** PNG of the current view. */
   snapshot(): string {
     this.render();
     return this.renderer.domElement.toDataURL('image/png');
+  }
+
+  /** Image of the cake from the default view at a fixed size (works even while the preview is hidden). */
+  ansichtBild(breite = 900, hoehe = 760): string {
+    if (this.torte === null) return '';
+    const alt = new THREE.Vector2();
+    this.renderer.getSize(alt);
+    const aspect = this.camera.aspect;
+    const pos = this.camera.position.clone();
+    this.renderer.setSize(breite, hoehe, false);
+    this.camera.aspect = breite / hoehe;
+    this.camera.updateProjectionMatrix();
+    this.render();
+    const bild = this.renderer.domElement.toDataURL('image/png');
+    this.renderer.setSize(alt.x, alt.y, false);
+    this.camera.aspect = aspect;
+    this.camera.position.copy(pos);
+    this.camera.updateProjectionMatrix();
+    this.dirty = true;
+    return bild;
   }
 
   private rebuild(): void {

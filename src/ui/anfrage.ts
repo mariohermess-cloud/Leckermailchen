@@ -1,4 +1,5 @@
 import { archiv, finde } from '../archiv';
+import { linkOhneFoto, teilenLink } from '../modell/link';
 import { galerieMotiv } from '../archiv/galerieBilder';
 import { berechne, euro } from '../kosten/rechner';
 import { kosten } from '../kosten/speicher';
@@ -49,7 +50,7 @@ export function zusammenfassung(k: KuchenKonfig): string {
 }
 
 /** Öffnet das E-Mail-Programm mit einer vorausgefüllten Anfrage. */
-export function anfrageSenden(k: KuchenKonfig, wunsch: string): void {
+export async function anfrageSenden(k: KuchenKonfig, wunsch: string): Promise<void> {
   const datum = k.bestellung.termin;
   const an = kosten.daten.einstellungen.anfrageEmail.trim();
   if (!an) return;
@@ -62,6 +63,9 @@ export function anfrageSenden(k: KuchenKonfig, wunsch: string): void {
     '',
     datum ? `Gewünschter Termin: ${new Date(datum).toLocaleDateString('de-DE')}` : '',
     wunsch.trim() ? `Mein Wunsch / weitere Details:\n${wunsch.trim()}` : '',
+    '',
+    `Link zu meiner Torte: ${await teilenLink(k)}`,
+    linkOhneFoto(k) ? '(Mein eigenes Foto hänge ich an diese E-Mail an.)' : '',
     '',
     'Viele Grüße',
   ]

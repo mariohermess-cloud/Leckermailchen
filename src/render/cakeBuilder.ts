@@ -45,6 +45,17 @@ function ziel<T extends THREE.Object3D>(objekt: T, z: BedienZiel): T {
   return objekt;
 }
 
+/** Tier surfaces of a configuration without building any meshes (for print files). */
+export function tierSurfaces(cfg: KuchenKonfig): TierSurface[] {
+  const unit = unitOutline(cfg.form);
+  let y = 0;
+  return cfg.etagen.map((etage) => {
+    const surface = new TierSurface(scaleOutline(unit, etage.durchmesser / 2), y, etage.hoehe, finde(archiv.ueberzuege, etage.ueberzug).kante);
+    y += etage.hoehe;
+    return surface;
+  });
+}
+
 export function buildCake(cfg: KuchenKonfig, requestRebuild: () => void): CakeBuild {
   const group = new THREE.Group();
   const unit = unitOutline(cfg.form);

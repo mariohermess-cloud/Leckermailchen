@@ -84,6 +84,21 @@ Jede Option verteuert die Lebensmittelkosten um einen Prozentsatz (Ersatzzutaten
 Optionen, Prozente und Minuten pflegst du in der Verwaltung unter „Kalkulation“. Dort kannst du Optionen auch anlegen, ausblenden oder löschen.
 Der Konfigurator zeigt einen Hinweis zu Spuren von Allergenen.
 
+## Teilen-Link, Druckdatei, Backzettel & AR
+
+- **Teilen-Link** (`#torte=…`): Die Konfiguration steckt komprimiert in der Adresse. Er steht automatisch in jeder Anfrage-E-Mail und lässt sich im Konfigurator mit „Link teilen“ erzeugen.
+  Eigene Kundenfotos passen nicht in den Link. Galerie- und Katalogmotive werden über ihre id wiederhergestellt.
+- **Verwaltung → Testrechnung → „Bestellung bearbeiten“**: Link einfügen, Torte laden, dann:
+  - **Druckdatei (PDF)**: Aufleger und Seitenband in Originalgröße auf A4 quer, mit grauer Schnittlinie und Beschriftung. Lange Bänder werden in Teile mit 5 mm Überlappung zerlegt, Übergrößen bekommen eine A3- bzw. Sonderseite.
+    Immer in Originalgröße (100 %) drucken. Code: `src/druck/druckdatei.ts`.
+  - **Backzettel (PDF)**: Termin, Übergabe, Allergien (rot), Ansicht der Torte, Beschreibung, Rezepte mit hochgerechneten Mengen, Einkaufsliste, Arbeitsschritte mit Minuten und Kalkulation. Code: `src/druck/backzettel.ts`.
+- **AR „In meinem Raum ansehen“**: zeigt die Torte in Originalgröße durch die Handykamera.
+  - iPhone/iPad: AR Quick Look, die USDZ-Datei wird im Browser erzeugt.
+  - Android: WebXR mit Bodenerkennung in Chrome mit ARCore.
+  - Am Computer erscheint ein Dialog mit dem Link zum Öffnen auf dem Handy.
+
+  Code: `src/render/ar.ts`. Für die AR-Ansicht werden die Materialien vereinfacht: Farbe, Glanz und Bildtexturen bleiben, Relief-Texturen entfallen.
+
 ## Preisprüfung
 
 Die Verwaltung hat den Tab **Preisprüfung**. Dort wird jede Einstellung des Konfigurators einzeln an einer Grundtorte ausprobiert, insgesamt über 90 Fälle.

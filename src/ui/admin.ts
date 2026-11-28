@@ -2,6 +2,7 @@ import { archiv } from '../archiv';
 import { berechne, euro, rezeptKosten } from '../kosten/rechner';
 import { kosten } from '../kosten/speicher';
 import { preisPruefung } from '../kosten/pruefung';
+import { ausLink } from '../modell/link';
 import type { KatalogMotiv, Arbeitszeit, Bezug, Einheit, Einstellungen, Rezept, RezeptArt, Zuordnung, Zutat } from '../kosten/typen';
 import type { KuchenKonfig } from '../modell/typen';
 import { bildEinlesen } from './bild';
@@ -101,6 +102,8 @@ export class AdminSeite {
   constructor(
     private readonly host: HTMLElement,
     private readonly aktuelleTorte: () => KuchenKonfig,
+    private readonly torteSetzen: (k: KuchenKonfig) => void,
+    private readonly ansicht: () => string,
   ) {}
 
   private get d() {
@@ -683,6 +686,48 @@ export class AdminSeite {
     ];
   }
 
+  /** Bestellung aus Link laden, Druckdatei und Backzettel als PDF */
+  private bestellungLeiste(): HTMLElement {
+    const linkFeld = h('input', { type: 'text', placeholder: 'Link aus der Anfrage-E-Mail einfügen …', class: 'admin-suche' });
+    const laden = knopf('Torte laden', () => {
+      const wert = linkFeld.value.trim();
+      const i = wert.indexOf('#torte=');
+      if (i < 0) return alert('Das ist kein Torten-Link (er enthält „#torte=“).');
+      void ausLink(wert.slice(i)).then((k) => {
+        if (!k) return alert('Der Link konnte nicht gelesen werden.');
+        this.torteSetzen(k);
+        this.render();
+      });
+    });
+    const titel = () => {
+      const k = this.aktuelleTorte();
+      const termin = k.bestellung.termin ? `Termin ${new Date(k.bestellung.termin).toLocaleDateString('de-DE')}` : 'ohne Termin';
+      return `${k.thema ? `${archiv.themen.find((t) => t.id === k.thema)?.name ?? 'Torte'}` : 'Torte'} · ${termin}`;
+    };
+    const dateiname = (art: string) => {
+      const k = this.aktuelleTorte();
+      return `${art}-${k.bestellung.termin || new Date().toISOString().slice(0, 10)}.pdf`;
+    };
+    const druck = knopf('Druckdatei (PDF)', () => {
+      druck.disabled = true;
+      void import('../druck/druckdatei')
+        .then(({ druckdatei }) => druckdatei(this.aktuelleTorte(), titel()))
+        .then((ergebnis) => {
+          if (!ergebnis) return alert('Diese Torte hat keinen essbaren Druck (Aufleger oder Seitenband).');
+          ergebnis.pdf.save(dateiname('druckdatei'));
+          if (ergebnis.hinweise.length) alert(ergebnis.hinweise.join('\n'));
+        })
+        .catch((e: Error) => alert(`Druckdatei konnte nicht erstellt werden: ${e.message}`))
+        .finally(() => (druck.disabled = false));
+    }, 'haupt');
+    const zettel = knopf('Backzettel (PDF)', () => {
+      void import('../druck/backzettel')
+        .then(({ backzettel }) => backzettel(this.aktuelleTorte(), this.ansicht() || null, titel()).save(dateiname('backzettel')))
+        .catch((e: Error) => alert(`Backzettel konnte nicht erstellt werden: ${e.message}`));
+    }, 'haupt');
+    return h('div', { class: 'admin-karte' }, h('h2', {}, 'Bestellung bearbeiten'), h('div', { class: 'admin-leiste' }, linkFeld, laden), h('div', { class: 'knopfreihe' }, druck, zettel), h('p', { class: 'admin-hilfe' }, 'Druckdatei: Aufleger und Seitenband in Originalgröße für Esspapier – in Originalgröße (100 %) drucken. Backzettel: Termin, Allergien, Ansicht, Rezepte mit Mengen, Einkaufsliste, Arbeitsschritte.'));
+  }
+
   /* ---------- Testrechnung ---------- */
 
   private test(): Node[] {
@@ -698,7 +743,8 @@ export class AdminSeite {
       for (const p of liste) posten.append(zeile3(p.text, euro(p.kosten), p.minuten ? `${zahl(p.minuten, 0)} min` : '–'));
     }
     return [
-      h('p', { class: 'admin-hilfe' }, 'Kalkulation der Torte, die gerade im Konfigurator eingestellt ist.'),
+      h('p', { class: 'admin-hilfe' }, 'Kalkulation der Torte, die gerade im Konfigurator eingestellt ist. Eine Kundenbestellung öffnest du über den Link aus der Anfrage-E-Mail.'),
+      this.bestellungLeiste(),
       ...(k.hinweise.length ? [h('div', { class: 'admin-warnung' }, ...k.hinweise.map((t) => h('div', {}, `⚠ ${t}`)))] : []),
       h(
         'div',

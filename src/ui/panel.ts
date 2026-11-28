@@ -34,6 +34,8 @@ import type { Store } from './store';
 export interface PanelAktionen {
   ansichtZuruecksetzen: () => void;
   bildSpeichern: () => void;
+  ar: () => void;
+  teilen: () => void;
 }
 
 /** Baut das Bedienfeld vollständig aus dem Archiv auf – neue Archiv-Einträge erscheinen automatisch. */
@@ -670,7 +672,7 @@ export class Panel {
     return [
       h('p', { class: 'hinweis' }, 'Dein Wunsch ist nicht dabei? Beschreib ihn uns – wir melden uns mit einem Angebot. Deine aktuelle Torte wird automatisch mitgeschickt.'),
       feld('Dein Wunsch', text),
-      knopf('Anfrage per E-Mail senden', () => anfrageSenden(this.k, this.wunsch), 'haupt'),
+      knopf('Anfrage per E-Mail senden', () => void anfrageSenden(this.k, this.wunsch), 'haupt'),
       h('p', { class: 'hinweis' }, 'Öffnet dein E-Mail-Programm. Eigene Fotos bitte dort anhängen.'),
     ];
   }
@@ -689,7 +691,9 @@ export class Panel {
       h(
         'div',
         { class: 'knopfreihe' },
-        knopf('Bild speichern', this.aktionen.bildSpeichern, 'haupt'),
+        knopf('In meinem Raum ansehen (AR)', this.aktionen.ar, 'haupt'),
+        knopf('Link teilen', this.aktionen.teilen),
+        knopf('Bild speichern', this.aktionen.bildSpeichern),
         knopf('Ansicht zurücksetzen', this.aktionen.ansichtZuruecksetzen),
         knopf('Neu verteilen', () => this.setze((k) => (k.seed = (k.seed % 9973) + 1))),
       ),

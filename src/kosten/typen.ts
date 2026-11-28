@@ -188,6 +188,9 @@ export interface Posten {
   kosten: number;
   /** Arbeitszeit in Minuten */
   minuten: number;
+  /** verwendetes Rezept mit hochgerechneten Mengen (für den Backzettel) */
+  rezept?: string;
+  positionen?: Array<{ name: string; menge: number; einheit: Einheit }>;
 }
 
 export interface Kalkulation {
