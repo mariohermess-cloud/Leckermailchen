@@ -521,6 +521,7 @@ export class AdminSeite {
           feld('Aufschlag (Gemeinkosten, Gewinn)', 'aufschlag', '%'),
           feld('Mehrwertsteuer', 'mwst', '%'),
           feld('Aufrunden auf', 'rundung', '€'),
+          feld('Mindestens je Druck', 'minBogen', 'Bogen'),
           feld('Mindestpreis', 'mindestpreis', '€'),
           feld('Fläche je Portion', 'portionFlaeche', 'cm²'),
           h('label', { class: 'schalter' }, anzeigen, h('span', {}, 'Richtpreis im Konfigurator anzeigen')),

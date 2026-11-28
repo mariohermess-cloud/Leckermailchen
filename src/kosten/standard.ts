@@ -246,6 +246,7 @@ export function standardDaten(): KostenDaten {
       aufschlag: 25,
       mwst: 3,
       rundung: 0.1,
+      minBogen: 0.5,
       mindestpreis: 35,
       portionFlaeche: 33,
       preisAnzeigen: true,

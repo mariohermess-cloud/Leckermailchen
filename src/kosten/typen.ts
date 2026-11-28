@@ -116,6 +116,8 @@ export interface Einstellungen {
   rundung: number;
   /** Mindestpreis (€) */
   mindestpreis: number;
+  /** Mindestanteil eines Druckbogens je Druck (Aufleger bzw. Seitenband), z. B. 0.5 */
+  minBogen: number;
   /** cm² Oberseite je Portion */
   portionFlaeche: number;
   /** Richtpreis im Konfigurator für Kunden anzeigen */

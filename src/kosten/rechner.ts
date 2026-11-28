@@ -221,8 +221,8 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     if (a.form !== 'ohne') {
       const druck = a.form === 'ganz' ? obenFlaeche : obenFlaeche * a.groesse * a.groesse * (a.form === 'rechteck' ? 0.7 : 0.55);
       // anteilig nach bedruckter Fläche (Esspapier, Tinte, Verschnitt)
-      const boegen = druck / BOGEN;
-      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Aufleger oben (${zahl(druck)} cm² = ${zahl(boegen, 2)} Bogen)`, m.aufleger * Math.max(0.5, boegen));
+      const boegen = Math.max(ei.minBogen, druck / BOGEN);
+      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Aufleger oben (${zahl(druck)} cm² → ${zahl(boegen, 2)} Bogen)`, m.aufleger * Math.max(0.5, boegen));
       if (a.rand) {
         const randUmfang = a.form === 'ganz' ? obenUmfang : obenUmfang * a.groesse * 0.75;
         verwende(zo.auflegerRand, { umfang: randUmfang }, 'Druck', 'Gespritzter Rand um den Aufleger', m.auflegerRand * (randUmfang / 50));
@@ -232,8 +232,8 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     if (a.band > 0) {
       let bandFlaeche = 0;
       for (const e of k.etagen) bandFlaeche += einheit.umfang * (e.durchmesser / 2) * e.hoehe * a.band;
-      const boegen = bandFlaeche / BOGEN;
-      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Seitenband (${zahl(bandFlaeche)} cm² = ${zahl(boegen, 2)} Bogen)`, m.aufleger * Math.max(0.5, boegen));
+      const boegen = Math.max(ei.minBogen, bandFlaeche / BOGEN);
+      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Seitenband (${zahl(bandFlaeche)} cm² → ${zahl(boegen, 2)} Bogen)`, m.aufleger * Math.max(0.5, boegen));
     }
     if (a.katalog) {
       const motiv = daten.katalog.find((x) => x.id === a.katalog);
