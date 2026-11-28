@@ -245,7 +245,7 @@ export function standardDaten(): KostenDaten {
       ueberzugMinuten: { fondant: 30, buttercreme: 0, sahne: 0, gekaemmt: 10, naked: 0, ganache: 10, velvet: 15 },
       aufschlag: 25,
       mwst: 3,
-      rundung: 1,
+      rundung: 0.1,
       mindestpreis: 35,
       portionFlaeche: 33,
       preisAnzeigen: true,

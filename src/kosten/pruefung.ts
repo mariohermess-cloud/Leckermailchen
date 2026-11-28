@@ -90,10 +90,10 @@ function faelle(): Fall[] {
   // Essbarer Druck
   const druck = (k: KuchenKonfig) => (k.aufleger = { ...k.aufleger, aktiv: true, form: 'rund', groesse: 0.6, rand: false, band: 0, galerie: motivGalerie[0]?.id ?? null });
   add('Essbarer Druck', 'Aufleger rund', druck);
-  add('Essbarer Druck', 'Aufleger größer (passt noch auf einen Bogen)', (k) => (k.aufleger.groesse = 1), druck, 'gleicher Druckbogen');
+  add('Essbarer Druck', 'Aufleger größer (60 → 100 %)', (k) => (k.aufleger.groesse = 1), druck);
   const gross = (k: KuchenKonfig) => (druck(k), (k.etagen[0].durchmesser = 32));
   add('Essbarer Druck', 'Ganze Oberseite statt rund (Ø 32 cm, 2 Bögen)', (k) => (k.aufleger.form = 'ganz'), gross);
-  add('Essbarer Druck', 'Rechteckig statt rund', (k) => (k.aufleger.form = 'rechteck'), druck, 'gleicher Druckbogen');
+  add('Essbarer Druck', 'Rechteckig statt rund (mehr Fläche)', (k) => (k.aufleger.form = 'rechteck'), druck);
   add('Essbarer Druck', 'Gespritzter Rand um den Aufleger', (k) => ((k.aufleger.rand = true), (k.aufleger.randFarbe = WEISS)), druck);
   add('Essbarer Druck', 'Rand farbig', (k) => (k.aufleger.randFarbe = FARBE), (k) => (druck(k), (k.aufleger.rand = true), (k.aufleger.randFarbe = WEISS)));
   add('Essbarer Druck', 'Seitenband 50 %', (k) => (k.aufleger.band = 0.5), druck);
@@ -126,6 +126,25 @@ function faelle(): Fall[] {
 
   // Platte
   for (const p of archiv.platten) if (p.id !== 'keine') add('Tortenplatte', p.name, (k) => (k.platte.typ = p.id), (k) => (k.platte.typ = 'keine'));
+
+  // Proportionalität: schon kleine Schritte müssen den Preis erhöhen
+  const P = 'Kleine Schritte (proportional)';
+  add(P, 'Durchmesser +1 cm', (k) => (k.etagen[0].durchmesser += 1));
+  add(P, 'Höhe +0,5 cm', (k) => (k.etagen[0].hoehe += 0.5));
+  add(P, '9 statt 8 Erdbeeren', (k) => (k.topper[0].anzahl = 9), (k) => k.topper.push(neuerTopper({ typ: 'erdbeeren', anzahl: 8 })));
+  add(P, 'Motiv 5 → 6 cm', (k) => (k.symbole[0].groesse = 6), motiv());
+  add(P, 'Seitenmotiv 8 → 9 Wiederholungen', (k) => (k.symbole[0].anzahl = 9), motiv({ ort: 'seite', anzahl: 8 }));
+  add(P, 'Schrift 2,2 → 2,6 cm', (k) => (k.schrift[0].groesse = 2.6), oben);
+  add(P, 'Schrift ein Zeichen länger', (k) => (k.schrift[0].text += '!'), oben);
+  add(P, 'Namensschild mit längerem Namen', (k) => (k.schrift[0].text = 'Maximilian'), (k) => k.schrift.push(neueSchrift({ text: 'Lea', ort: 'oben', schild: 'oval', schildFarbe: WEISS, farbe: WEISS })));
+  add(P, 'Stecker größer', (k) => (k.schrift[0].groesse = 3), (k) => k.schrift.push(neueSchrift({ text: 'Happy Birthday', ort: 'stecker', farbe: GOLD })));
+  add(P, 'Stehende Zahl größer (5 → 6 cm)', (k) => (k.schrift[0].groesse = 6), (k) => k.schrift.push(neueSchrift({ text: '18', ort: 'stehend', groesse: 5, farbe: WEISS })));
+  add(P, 'Aufleger 60 → 70 %', (k) => (k.aufleger.groesse = 0.7), druck);
+  add(P, 'Seitenband 50 → 60 %', (k) => (k.aufleger.band = 0.6), (k) => (druck(k), (k.aufleger.band = 0.5)));
+  add(P, 'Aufleger-Rand bei größerem Aufleger', (k) => (k.aufleger.groesse = 0.8), (k) => (druck(k), (k.aufleger.rand = true), (k.aufleger.randFarbe = WEISS)));
+  add(P, 'Streusel-Menge +10 %', (k) => (k.streusel.menge = 0.6), streu);
+  add(P, 'Drip etwas länger', (k) => (k.etagen[0].drip.laenge = 0.6), drip);
+  add(P, 'Bordüre auf 1 cm größerer Torte', (k) => (k.etagen[0].durchmesser += 1), (k) => (k.etagen[0].borduereUnten = { typ: 'tupfen', farbe: WEISS }));
 
   return f;
 }

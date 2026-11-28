@@ -50,6 +50,11 @@ export function rezeptKosten(daten: KostenDaten, rezept: Rezept, f = 1): number 
   return summe;
 }
 
+/** Referenztorte für Arbeitszeiten: rund, Ø 26 cm, 8 cm hoch */
+const REF_FLAECHE = Math.PI * 13 * 13 + 2 * Math.PI * 13 * 8;
+const REF_UMFANG = 2 * Math.PI * 13;
+const zahl = (w: number, stellen = 0) => w.toLocaleString('de-DE', { maximumFractionDigits: stellen });
+
 function hell(hex: string): number {
   const n = parseInt(hex.slice(1), 16);
   return Math.min((n >> 16) & 255, (n >> 8) & 255, n & 255);
@@ -128,9 +133,11 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     portionsFlaeche += flaecheOben;
     seitenFlaeche += seite;
 
-    verwende(e.teig || STANDARD_TEIG, { volumen }, gruppe, 'Teig, Backen & Einstreichen', m.etage);
+    // Arbeitszeit wächst mit der Oberfläche (Bezug: Ø 26 × 8 cm); halbe Zeit ist Grundaufwand
+    const groessenFaktor = 0.5 + 0.5 * (flaeche / REF_FLAECHE);
+    verwende(e.teig || STANDARD_TEIG, { volumen }, gruppe, 'Teig, Backen & Einstreichen', m.etage * groessenFaktor);
     if (e.fuellung !== 'keine') verwende(e.fuellung || STANDARD_FUELLUNG, { volumen }, gruppe, 'Füllung');
-    verwende(zo.ueberzug[e.ueberzug], { flaeche }, gruppe, `Überzug ${finde(archiv.ueberzuege, e.ueberzug).name}`, ei.ueberzugMinuten[e.ueberzug] ?? 0);
+    verwende(zo.ueberzug[e.ueberzug], { flaeche }, gruppe, `Überzug ${finde(archiv.ueberzuege, e.ueberzug).name}`, (ei.ueberzugMinuten[e.ueberzug] ?? 0) * (flaeche / REF_FLAECHE));
 
     if (istMetallic(e.farbe)) verwende(zo.metallic, { flaeche }, gruppe, 'Metallic-Überzug', m.metallic * 3);
     else if (hell(e.farbe) < 225 && e.ueberzug !== 'ganache' && e.ueberzug !== 'naked') verwende(zo.einfaerben, { flaeche }, gruppe, 'Überzug einfärben', m.farbe);
@@ -140,13 +147,13 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
       [e.borduereOben, 'Bordüre oben'],
     ] as const) {
       if (b.typ === 'keine') continue;
-      verwende(zo.borduere[b.typ], { umfang }, gruppe, `${name} (${finde(archiv.bordueren, b.typ).name})`, m.borduere * Math.max(1, umfang / 80));
+      verwende(zo.borduere[b.typ], { umfang }, gruppe, `${name} (${finde(archiv.bordueren, b.typ).name})`, m.borduere * (umfang / REF_UMFANG));
       dekoFarbe(b.farbe);
     }
     if (e.drip.aktiv) {
       const menge = (0.6 + e.drip.laenge * 0.8) * (0.6 + e.drip.dichte * 0.8);
       const helle = hell(e.drip.farbe) > 150 || istMetallic(e.drip.farbe);
-      verwende(helle ? zo.dripHell : zo.dripDunkel, { umfang: umfang * menge }, gruppe, 'Drip', m.drip);
+      verwende(helle ? zo.dripHell : zo.dripDunkel, { umfang: umfang * menge }, gruppe, 'Drip', m.drip * (umfang / REF_UMFANG) * menge);
       if (istMetallic(e.drip.farbe)) metallicTeile += 2;
     }
     if (i > 0) verwende(zo.stuetze, { stueck: 1 }, gruppe, 'Stützsystem & Stapeln', m.etage * 0.25);
@@ -158,7 +165,7 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     const oben = einheit.flaeche * r * r;
     const bereich = { oben, obenRand: oben * 0.3, seiteUnten: seitenFlaeche * 0.3, seiteGanz: seitenFlaeche, ueberall: oben + seitenFlaeche }[k.streusel.bereich];
     const seitlich = k.streusel.bereich === 'seiteGanz' || k.streusel.bereich === 'seiteUnten' || k.streusel.bereich === 'ueberall';
-    verwende(zo.streusel[k.streusel.typ], { flaeche: bereich * (k.streusel.menge / 0.5) }, 'Deko', `Streusel ${finde(archiv.streusel, k.streusel.typ).name}`, m.streusel * (seitlich ? 2 : 1));
+    verwende(zo.streusel[k.streusel.typ], { flaeche: bereich * (k.streusel.menge / 0.5) }, 'Deko', `Streusel ${finde(archiv.streusel, k.streusel.typ).name}`, m.streusel * (seitlich ? 2 : 1) * Math.max(0.5, k.streusel.menge / 0.5));
     if (finde(archiv.streuselPaletten, k.streusel.palette).metallic) metallicTeile += 1;
   }
 
@@ -172,7 +179,7 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     const eintrag = finde(archiv.symbole, s.symbol);
     const anzahl = s.ort === 'seite' ? s.anzahl : 1;
     const groesse = s.groesse / 5;
-    let arbeit = m.motiv * anzahl * Math.max(1, groesse);
+    let arbeit = m.motiv * anzahl * groesse;
     if (eintrag.zweifarbig) arbeit += m.zweifarbig * anzahl;
     verwende(zo.motiv, { stueck: anzahl * groesse ** 2 }, 'Motive', `${anzahl} × ${eintrag.name} (${s.groesse} cm)`, arbeit);
     if (s.ort === 'stehend') verwende(zo.stab, { stueck: 1 }, 'Motive', `${eintrag.name} aufstellen`, m.aufstellen);
@@ -185,18 +192,21 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     if (n === 0) continue;
     const kurz = `„${s.text.length > 18 ? `${s.text.slice(0, 18)}…` : s.text}“`;
     if (s.ort === 'stecker') {
-      verwende(zo.stecker, { stueck: 1 }, 'Schrift', `Stecker ${kurz}`, m.stecker);
+      // Stecker: Preis gilt für einen Schriftzug in 2,3 cm Höhe und ca. 14 Zeichen, größer/länger = teurer
+      verwende(zo.stecker, { stueck: (s.groesse / 2.3) * Math.max(0.5, n / 14) }, 'Schrift', `Stecker ${kurz}`, m.stecker);
     } else if (s.ort === 'stehend') {
-      verwende(zo.schriftStehend, { stueck: n * (s.groesse / 5) ** 2 }, 'Schrift', `Stehend ${kurz}`, m.zeichen * n * 2 * Math.max(1, s.groesse / 5));
+      verwende(zo.schriftStehend, { stueck: n * (s.groesse / 5) ** 2 }, 'Schrift', `Stehend ${kurz}`, m.zeichen * n * 2 * (s.groesse / 5));
       verwende(zo.stab, { stueck: n }, 'Schrift', `${kurz} aufstellen`, m.aufstellen);
       dekoFarbe(s.farbe);
     } else {
       const id = s.ort === 'oben' ? zo.schriftOben : zo.schriftSeite;
-      verwende(id, { stueck: n * (s.groesse / 2) ** 2 }, 'Schrift', `${s.ort === 'oben' ? 'Oben' : 'Seitlich'} ${kurz}`, m.zeichen * n * Math.max(1, s.groesse / 2));
+      verwende(id, { stueck: n * (s.groesse / 2) ** 2 }, 'Schrift', `${s.ort === 'oben' ? 'Oben' : 'Seitlich'} ${kurz}`, m.zeichen * n * (s.groesse / 2));
       dekoFarbe(s.farbe);
     }
     if (s.ort === 'oben' && s.schild !== 'kein') {
-      verwende(zo.schild, { stueck: 1 }, 'Schrift', `Schild ${finde(archiv.schilder, s.schild).name}`, m.schild);
+      // Schild wächst mit Schriftgröße und Textlänge (Bezug: 1,7 cm Schrift, 5 Zeichen)
+      const schild = (s.groesse / 1.7) ** 2 * Math.max(0.6, n / 5);
+      verwende(zo.schild, { stueck: schild }, 'Schrift', `Schild ${finde(archiv.schilder, s.schild).name}`, m.schild * Math.sqrt(schild));
       dekoFarbe(s.schildFarbe);
     }
   }
@@ -209,20 +219,21 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     const obenFlaeche = einheit.flaeche * rTop * rTop;
     const obenUmfang = einheit.umfang * rTop;
     if (a.form !== 'ohne') {
-      const druck = a.form === 'ganz' ? obenFlaeche : obenFlaeche * a.groesse * a.groesse * 0.55;
-      const boegen = Math.max(1, Math.ceil(druck / BOGEN));
-      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Aufleger oben (${boegen} ${boegen === 1 ? 'Bogen' : 'Bögen'})`, m.aufleger * boegen);
+      const druck = a.form === 'ganz' ? obenFlaeche : obenFlaeche * a.groesse * a.groesse * (a.form === 'rechteck' ? 0.7 : 0.55);
+      // anteilig nach bedruckter Fläche (Esspapier, Tinte, Verschnitt)
+      const boegen = druck / BOGEN;
+      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Aufleger oben (${zahl(druck)} cm² = ${zahl(boegen, 2)} Bogen)`, m.aufleger * Math.max(0.5, boegen));
       if (a.rand) {
         const randUmfang = a.form === 'ganz' ? obenUmfang : obenUmfang * a.groesse * 0.75;
-        verwende(zo.auflegerRand, { umfang: randUmfang }, 'Druck', 'Gespritzter Rand um den Aufleger', m.auflegerRand);
+        verwende(zo.auflegerRand, { umfang: randUmfang }, 'Druck', 'Gespritzter Rand um den Aufleger', m.auflegerRand * (randUmfang / 50));
         dekoFarbe(a.randFarbe);
       }
     }
     if (a.band > 0) {
       let bandFlaeche = 0;
       for (const e of k.etagen) bandFlaeche += einheit.umfang * (e.durchmesser / 2) * e.hoehe * a.band;
-      const boegen = Math.ceil(bandFlaeche / BOGEN);
-      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Seitenband (${boegen} ${boegen === 1 ? 'Bogen' : 'Bögen'})`, m.aufleger * k.etagen.length);
+      const boegen = bandFlaeche / BOGEN;
+      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Seitenband (${zahl(bandFlaeche)} cm² = ${zahl(boegen, 2)} Bogen)`, m.aufleger * Math.max(0.5, boegen));
     }
     if (a.katalog) {
       const motiv = daten.katalog.find((x) => x.id === a.katalog);

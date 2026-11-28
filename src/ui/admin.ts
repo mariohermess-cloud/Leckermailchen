@@ -509,7 +509,7 @@ export class AdminSeite {
     anzeigen.checked = e.preisAnzeigen;
     anzeigen.addEventListener('change', () => ((e.preisAnzeigen = anzeigen.checked), this.speichern()));
     return [
-      h('p', { class: 'admin-hilfe' }, 'Preis = (Zutaten + Arbeitszeit × Stundensatz) × (1 + Aufschlag) × (1 + MwSt.), aufgerundet, mindestens Mindestpreis.'),
+      h('p', { class: 'admin-hilfe' }, 'Preis = (Zutaten + Arbeitszeit × Stundensatz) × (1 + Aufschlag) × (1 + MwSt.), aufgerundet, mindestens Mindestpreis. Alle Mengen und Zeiten wachsen proportional mit Größe, Anzahl und Länge – die Zeiten unten gelten für die angegebene Referenzgröße.'),
       h(
         'div',
         { class: 'zuordnung-raster' },
@@ -536,17 +536,17 @@ export class AdminSeite {
           { class: 'zuordnung' },
           h('legend', {}, 'Arbeitszeit'),
           minute('Grundaufwand je Torte', 'grund'),
-          minute('je Etage (backen, füllen, einstreichen)', 'etage'),
-          minute('je Bordüre (bis 80 cm Umfang)', 'borduere'),
-          minute('je Drip', 'drip'),
+          minute('je Etage Ø 26 × 8 cm (backen, füllen, einstreichen)', 'etage'),
+          minute('je Bordüre bei Ø 26 cm', 'borduere'),
+          minute('je Drip bei Ø 26 cm', 'drip'),
           minute('je Motiv (5 cm)', 'motiv'),
           minute('zusätzlich je zweifarbigem Motiv', 'zweifarbig'),
           minute('stehendes Motiv/Zahl aufstellen', 'aufstellen'),
           minute('je Schriftzeichen (2 cm)', 'zeichen'),
           minute('je Namensschild', 'schild'),
           minute('Stecker-Topper anbringen', 'stecker'),
-          minute('je Druckbogen (Aufleger, Seitenband)', 'aufleger'),
-          minute('gespritzter Rand um den Aufleger', 'auflegerRand'),
+          minute('je Druckbogen 28 × 19 cm (Aufleger, Seitenband)', 'aufleger'),
+          minute('Rand um den Aufleger je 50 cm', 'auflegerRand'),
           minute('je Topper-Stück', 'topper'),
           minute('Streusel (seitlich doppelt)', 'streusel'),
           minute('je angemischtem Farbton', 'farbe'),
@@ -563,7 +563,7 @@ export class AdminSeite {
         h(
           'fieldset',
           { class: 'zuordnung' },
-          h('legend', {}, 'Zuschlag je Etage nach Überzug'),
+          h('legend', {}, 'Zuschlag je Etage nach Überzug (Ø 26 × 8 cm, wächst mit der Fläche)'),
           ...archiv.ueberzuege.map((u) =>
             h('label', { class: 'zuordnung-zeile' }, h('span', {}, u.name), h('span', { class: 'nowrap' }, zahlFeld(e.ueberzugMinuten[u.id] ?? 0, (w) => ((e.ueberzugMinuten[u.id] = w), this.speichern())), ' min')),
           ),

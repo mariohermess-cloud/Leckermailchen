@@ -75,7 +75,8 @@ Mit der Maus zeigt ein Hinweis beim Darüberfahren, was sich dort einstellen lä
 
 Die Verwaltung hat den Tab **Preisprüfung**. Dort wird jede Einstellung des Konfigurators einzeln an einer Grundtorte ausprobiert, insgesamt über 90 Fälle.
 Zu jedem Fall siehst du, wie viel Material und Arbeitszeit er kostet und wie sich der Preis ändert.
-Eine Warnung erscheint, sobald eine Option nichts kostet und damit verschenkt würde. Code: `src/kosten/pruefung.ts`.
+Eine Warnung erscheint, sobald eine Option nichts kostet und damit verschenkt würde.
+Der Bereich „Kleine Schritte“ prüft, dass Mengen und Zeiten proportional mitwachsen, zum Beispiel bei 9 statt 8 Erdbeeren oder einem Motiv mit 6 statt 5 cm. Code: `src/kosten/pruefung.ts`.
 
 ## Noch offen
 
