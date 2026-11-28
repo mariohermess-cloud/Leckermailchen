@@ -1,3 +1,4 @@
+import qrcode from 'qrcode-generator';
 import type { Stage } from '../render/stage';
 import { linkOhneFoto, teilenLink } from '../modell/link';
 import type { KuchenKonfig } from '../modell/typen';
@@ -23,7 +24,16 @@ async function linkFeld(k: KuchenKonfig): Promise<HTMLElement> {
       () => feld.select(),
     );
   }, 'haupt');
-  const teile: Node[] = [feld, h('div', { class: 'knopfreihe' }, kopieren, typeof navigator.share === 'function' ? knopf('Teilen …', () => void navigator.share({ title: 'Meine Wunschtorte', url: link }).catch(() => undefined)) : null)];
+  const qr = h('div', { class: 'qr', role: 'img', 'aria-label': 'QR-Code zum Link' });
+  try {
+    const code = qrcode(0, 'L');
+    code.addData(link);
+    code.make();
+    qr.innerHTML = code.createSvgTag({ cellSize: 3, margin: 3, scalable: true });
+  } catch {
+    qr.remove();
+  }
+  const teile: Node[] = [qr, h('p', { class: 'hinweis' }, 'QR-Code mit der Handykamera scannen – oder den Link kopieren:'), feld, h('div', { class: 'knopfreihe' }, kopieren, typeof navigator.share === 'function' ? knopf('Teilen …', () => void navigator.share({ title: 'Meine Wunschtorte', url: link }).catch(() => undefined)) : null)];
   if (linkOhneFoto(k)) teile.push(h('p', { class: 'hinweis' }, 'Dein eigenes Foto ist im Link nicht enthalten – bitte bei der Bestellung mitschicken.'));
   return h('div', { class: 'link-block' }, ...teile);
 }
@@ -34,13 +44,31 @@ export async function teilenDialog(k: KuchenKonfig): Promise<void> {
 
 export async function arStarten(stage: Stage, k: KuchenKonfig): Promise<void> {
   const torte = stage.torte;
-  const { arArt, quickLook, webXr } = await import('../render/ar');
-  const art = await arArt();
+  const { arPruefen, quickLook, webXr } = await import('../render/ar');
+  const { art, grund } = await arPruefen();
+  const kamera = async (hinweis: string) => {
+    const { kameraAnsicht } = await import('../render/kameraAnsicht');
+    await kameraAnsicht(torte!, hinweis);
+  };
+  const vereinfacht = '1 Finger: verschieben · 2 Finger: größer/kleiner und drehen.';
   try {
     if (torte && art === 'quicklook') return await quickLook(torte);
-    if (torte && art === 'webxr') return await webXr(torte);
+    if (torte && art === 'webxr') {
+      try {
+        return await webXr(torte);
+      } catch {
+        return await kamera(`Echte AR ließ sich nicht starten – vereinfachte Kamera-Ansicht. ${vereinfacht}`);
+      }
+    }
+    if (torte && art === 'kamera') return await kamera(`${grund ? `${grund} ` : ''}Hier die vereinfachte Kamera-Ansicht: ${vereinfacht}`);
   } catch (fehler) {
-    dialog('AR konnte nicht gestartet werden', h('p', {}, `Fehler: ${(fehler as Error).message}`));
+    const e = fehler as Error;
+    const verweigert = e.name === 'NotAllowedError' || e.name === 'SecurityError';
+    dialog(
+      'Kamera konnte nicht geöffnet werden',
+      h('p', {}, verweigert ? 'Der Zugriff auf die Kamera wurde nicht erlaubt. Erlaube die Kamera in den Browser-Einstellungen für diese Seite und versuche es erneut.' : `Fehler: ${e.message}`),
+      ...(grund ? [h('p', { class: 'hinweis' }, grund)] : []),
+    );
     return;
   }
   dialog(

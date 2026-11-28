@@ -163,6 +163,10 @@ export interface BestellKonfig {
   km: number;
   /** Aufbau vor Ort (z. B. Etagentorte) */
   aufbau: boolean;
+  /** Anzahl Gäste laut Gästerechner (0 = nicht angegeben) */
+  gaeste: number;
+  /** Portionsgröße: normal = Kuchenstück, klein = Buffet/Dessert (ca. 30 % kleiner) */
+  portion: 'normal' | 'klein';
 }
 
 export interface KuchenKonfig {

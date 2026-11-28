@@ -3,6 +3,7 @@ import {
   etageEntfernen,
   etageHinzufuegen,
   GRENZEN,
+  kopie,
   neueSchrift,
   neuerTopper,
   neuesSymbol,
@@ -24,7 +25,8 @@ import type {
   TopperKonfig,
 } from '../modell/typen';
 import { kosten } from '../kosten/speicher';
-import { berechne, euro } from '../kosten/rechner';
+import { berechne, euro, flaecheJePortion, formFlaeche } from '../kosten/rechner';
+import { groesseFuerGaeste } from '../modell/gaeste';
 import { auswahl, farbwahl, feld, h, kacheln, knopf, prozent, regler, schalter, svg, textfeld } from './elemente';
 import { galerieBild, galerieVorschau, motivGalerie } from '../archiv/galerieBilder';
 import { anfrageSenden } from './anfrage';
@@ -160,6 +162,69 @@ export class Panel {
     return leiste;
   }
 
+  private gaesteHinweis: HTMLElement | null = null;
+
+  /** „Wie viele Gäste?“ → passende Größe und Etagenzahl vorschlagen */
+  private gaesteRechner(): HTMLElement {
+    const b = this.k.bestellung;
+    const eingabe = h('input', { type: 'number', min: 1, max: 400, step: 1, inputmode: 'numeric', value: b.gaeste || '', placeholder: 'z. B. 25', class: 'gaeste-zahl', 'aria-label': 'Anzahl Gäste' });
+    const portion = h('select', { 'aria-label': 'Portionsgröße' });
+    for (const [id, name] of [
+      ['normal', 'normale Stücke'],
+      ['klein', 'kleine Stücke (Buffet)'],
+    ] as const) {
+      const o = h('option', { value: id }, name);
+      o.selected = b.portion === id;
+      portion.append(o);
+    }
+    portion.addEventListener('change', () => this.setze((k) => (k.bestellung.portion = portion.value as 'normal' | 'klein')));
+    const vorschlagen = () => {
+      const gaeste = Math.round(Number(eingabe.value));
+      if (!gaeste || gaeste < 1) {
+        eingabe.focus();
+        return;
+      }
+      const flaeche = flaecheJePortion(kosten.daten.einstellungen.portionFlaeche, portion.value as 'normal' | 'klein');
+      const durchmesser = groesseFuerGaeste(gaeste, flaeche, formFlaeche(this.k.form));
+      this.store.aktiveEtage = 0;
+      this.umbau((k) => {
+        k.bestellung.gaeste = gaeste;
+        k.bestellung.portion = portion.value as 'normal' | 'klein';
+        const vorlage = k.etagen[k.etagen.length - 1];
+        k.etagen = durchmesser.map((d, i) => ({ ...kopie(k.etagen[i] ?? vorlage), durchmesser: d }));
+      });
+    };
+    eingabe.addEventListener('keydown', (e) => e.key === 'Enter' && vorschlagen());
+    this.gaesteHinweis = h('p', { class: 'hinweis' });
+    this.gaesteHinweisAktualisieren();
+    return h(
+      'div',
+      { class: 'karte gaeste', 'data-anker': 'gaeste' },
+      h('strong', {}, 'Wie viele Gäste?'),
+      h('div', { class: 'gaeste-reihe' }, eingabe, portion, knopf('Größe vorschlagen', vorschlagen, 'haupt')),
+      this.gaesteHinweis,
+    );
+  }
+
+  private gaesteHinweisAktualisieren(): void {
+    if (!this.gaesteHinweis) return;
+    const { portionen } = berechne(this.k, kosten.daten);
+    const gaeste = this.k.bestellung.gaeste;
+    const masse = this.k.etagen.map((e) => `Ø ${e.durchmesser}`).join(' / ');
+    let text = `Aktuell: ${this.k.etagen.length} ${this.k.etagen.length === 1 ? 'Etage' : 'Etagen'} (${masse} cm) – reicht für ca. ${portionen} Stück.`;
+    if (gaeste && portionen >= gaeste) text += ` ✓ Passt für ${gaeste} Gäste.`;
+    else if (gaeste) {
+      const flaeche = flaecheJePortion(kosten.daten.einstellungen.portionFlaeche, this.k.bestellung.portion);
+      const einheit = formFlaeche(this.k.form);
+      const groesste = groesseFuerGaeste(gaeste, flaeche, einheit).reduce((summe, d) => summe + einheit * (d / 2) ** 2, 0) / flaeche;
+      text +=
+        groesste >= gaeste
+          ? ` ⚠ Für ${gaeste} Gäste zu klein – „Größe vorschlagen“ tippen.`
+          : ` ⚠ Selbst die größte Torte reicht nur für ca. ${Math.floor(groesste)} Stück. Wähle „kleine Stücke“ oder frag uns nach einer zusätzlichen Blechtorte.`;
+    }
+    this.gaesteHinweis.textContent = text;
+  }
+
   private form(): Node[] {
     const formen = archiv.formen.map((f) => {
       const punkte = f.umriss();
@@ -182,6 +247,7 @@ export class Panel {
     const min = d.min + (anzahl - 1 - i) * GRENZEN.etagenStufe;
     const max = i === 0 ? d.max : this.k.etagen[i - 1].durchmesser - GRENZEN.etagenStufe;
     return [
+      this.gaesteRechner(),
       kacheln('Form', this.k.form, formen, (id) => this.setze((k) => (k.form = id)), 'formen'),
       feld('Etagen', zaehler),
       this.etagenLeiste(),
@@ -572,6 +638,7 @@ export class Panel {
   }
 
   private preisAktualisieren(): void {
+    this.gaesteHinweisAktualisieren();
     if (!this.preisEl) return;
     const e = kosten.daten.einstellungen;
     const kalk = berechne(this.k, kosten.daten);
