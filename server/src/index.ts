@@ -1,0 +1,247 @@
+import Anthropic from '@anthropic-ai/sdk';
+
+/**
+ * Leckermailchen-Server (Cloudflare Worker)
+ *
+ *   POST /wunsch     Kundenwunsch (Text, optional Foto) → Tortenvorschlag als JSON (Claude)
+ *   POST /ereignis   anonymes Ereignis zählen (Vorlage, Motiv, Anfrage …) für die Trend-Statistik
+ *   GET  /statistik  Zählerstände (nur mit Admin-Schlüssel)
+ *
+ * Es werden keine personenbezogenen Daten gespeichert: Wunschtexte und Fotos werden nur an Claude
+ * weitergereicht und nicht abgelegt; die Statistik besteht nur aus Zählern je Monat.
+ */
+
+export interface Env {
+  ANTHROPIC_API_KEY: string;
+  ADMIN_SCHLUESSEL: string;
+  /** erlaubte Herkunft(en), kommagetrennt, z. B. https://mariohermess-cloud.github.io */
+  ERLAUBTE_ORIGIN: string;
+  /** Wunsch-Anfragen je Stunde und Besucher */
+  WUNSCH_LIMIT?: string;
+  STATISTIK: KVNamespace;
+}
+
+const MODELL = 'claude-opus-5-5';
+const EREIGNISSE = new Set(['vorlage', 'galerie', 'katalog', 'symbol', 'topper', 'form', 'ueberzug', 'anfrage', 'teilen', 'ar', 'wunsch']);
+
+interface Optionen {
+  vorlagen: Array<{ id: string; name: string; beschreibung: string }>;
+  formen: string[];
+  ueberzuege: string[];
+  teige: string[];
+  fuellungen: string[];
+  bordueren: string[];
+  streusel: string[];
+  topper: string[];
+  symbole: Array<{ id: string; name: string }>;
+  galerie: Array<{ id: string; name: string; thema: string }>;
+  allergien: string[];
+  farben: Array<{ name: string; hex: string }>;
+}
+
+function json(daten: unknown, status: number, cors: Record<string, string>): Response {
+  return new Response(JSON.stringify(daten), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...cors } });
+}
+
+function corsKoepfe(request: Request, env: Env): Record<string, string> {
+  const herkunft = request.headers.get('origin') ?? '';
+  const erlaubt = env.ERLAUBTE_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean);
+  if (!erlaubt.includes(herkunft)) return {};
+  return {
+    'access-control-allow-origin': herkunft,
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'content-type, authorization',
+    'access-control-max-age': '86400',
+    vary: 'origin',
+  };
+}
+
+const ids = (liste: unknown, max = 200): string[] =>
+  Array.isArray(liste) ? liste.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,80}$/.test(x)).slice(0, max) : [];
+
+function optionenLesen(roh: unknown): Optionen {
+  const o = (roh ?? {}) as Record<string, unknown>;
+  const objekte = <T>(liste: unknown, felder: string[], max = 200): T[] =>
+    Array.isArray(liste)
+      ? (liste
+          .filter((x) => x && typeof x === 'object')
+          .slice(0, max)
+          .map((x) => Object.fromEntries(felder.map((f) => [f, String((x as Record<string, unknown>)[f] ?? '').slice(0, 160)]))) as T[])
+      : [];
+  return {
+    vorlagen: objekte(o.vorlagen, ['id', 'name', 'beschreibung'], 80),
+    formen: ids(o.formen),
+    ueberzuege: ids(o.ueberzuege),
+    teige: ids(o.teige),
+    fuellungen: ids(o.fuellungen),
+    bordueren: ids(o.bordueren),
+    streusel: ids(o.streusel),
+    topper: ids(o.topper),
+    symbole: objekte(o.symbole, ['id', 'name']),
+    galerie: objekte(o.galerie, ['id', 'name', 'thema'], 300),
+    allergien: ids(o.allergien),
+    farben: objekte(o.farben, ['name', 'hex'], 80),
+  };
+}
+
+const auswahl = (werte: string[]) => (werte.length ? { type: 'string', enum: werte } : { type: 'string' });
+const oderNull = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: 'null' }] });
+const objekt = (eigenschaften: Record<string, unknown>) => ({
+  type: 'object',
+  properties: eigenschaften,
+  required: Object.keys(eigenschaften),
+  additionalProperties: false,
+});
+
+/** JSON-Schema des Tortenvorschlags – die erlaubten Werte kommen aus dem Archiv der Website. */
+function schema(o: Optionen): Record<string, unknown> {
+  return objekt({
+    vorlage: oderNull(auswahl(o.vorlagen.map((v) => v.id))),
+    form: auswahl(o.formen),
+    etagen: {
+      type: 'array',
+      description: 'von unten nach oben, 1 bis 4 Etagen; Durchmesser 10–40 cm, jede Etage mind. 3 cm schmaler; Höhe 5–18 cm',
+      items: objekt({ durchmesser: { type: 'number' }, hoehe: { type: 'number' }, ueberzug: auswahl(o.ueberzuege), farbe: { type: 'string', description: 'Hex #rrggbb' } }),
+    },
+    teig: oderNull(auswahl(o.teige)),
+    fuellung: oderNull(auswahl(o.fuellungen)),
+    drip: oderNull(objekt({ farbe: { type: 'string', description: 'Hex #rrggbb' } })),
+    borduere: objekt({ typ: auswahl(['keine', ...o.bordueren]), farbe: { type: 'string', description: 'Hex #rrggbb' } }),
+    streusel: auswahl(['keine', ...o.streusel]),
+    topper: { type: 'array', items: objekt({ typ: auswahl(o.topper), anzahl: { type: 'integer' } }) },
+    symbole: {
+      type: 'array',
+      items: objekt({ symbol: auswahl(o.symbole.map((s) => s.id)), farbe: { type: 'string' }, ort: auswahl(['oben', 'seite', 'stehend']), anzahl: { type: 'integer' } }),
+    },
+    schrift: {
+      type: 'array',
+      items: objekt({ text: { type: 'string' }, ort: auswahl(['oben', 'seite', 'stecker', 'stehend']), farbe: { type: 'string' }, schild: { type: 'boolean' } }),
+    },
+    druckmotiv: oderNull(auswahl(o.galerie.map((g) => g.id))),
+    druckForm: auswahl(['rund', 'rechteck', 'ganz', 'ohne']),
+    seitenband: { type: 'boolean' },
+    gaeste: oderNull({ type: 'integer' }),
+    allergien: { type: 'array', items: auswahl(o.allergien) },
+    erklaerung: { type: 'string', description: '1–2 freundliche Sätze an den Kunden (Du-Form) über den Vorschlag' },
+  });
+}
+
+function systemPrompt(o: Optionen): string {
+  const liste = (titel: string, zeilen: string[]) => `${titel}:\n${zeilen.join('\n')}`;
+  return [
+    'Du bist die Torten-Designerin der Konditorei Leckermailchen in Luxemburg. Aus dem Wunsch eines Kunden (Text, manchmal ein Foto) stellst du eine Torte zusammen, die die Backstube wirklich backen kann.',
+    'Regeln:',
+    '- Verwende nur die erlaubten Werte des Schemas. Farben als Hex aus der Palette unten, außer der Kunde will ausdrücklich eine andere Farbe.',
+    '- Wähle eine passende Vorlage, wenn eine gut passt; die Felder darunter beschreiben trotzdem die vollständige Torte.',
+    '- Größe nach Gästezahl: ca. 33 cm² Oberseite je Stück (Ø 20 cm ≈ 9, Ø 26 cm ≈ 16, Ø 30 cm ≈ 21 Stück). Ohne Angabe: eine Etage Ø 22–26 cm.',
+    '- Alter oder Zahl als stehende Zahl (ort "stehend"), Namen auf ein Schild oben (ort "oben", schild true), „Happy Birthday“ gern als Stecker.',
+    '- Ein Druckmotiv aus der Galerie nur, wenn es klar zum Thema passt.',
+    '- Geschützte Figuren, Marken und Logos (z. B. Disney, Marvel, Paw Patrol, Pokémon, Minecraft) dürfen wir nicht nachbauen oder drucken. Setze das Thema dann mit freien Motiven, Farben und passender Deko um und sag das kurz und freundlich in der Erklärung.',
+    '- Erwähnte Unverträglichkeiten (glutenfrei, vegan …) in allergien übernehmen.',
+    '- Bleib geschmackvoll: höchstens 3–4 Farben, nicht zu viele Elemente.',
+    '',
+    liste('Vorlagen (id: Name – Beschreibung)', o.vorlagen.map((v) => `${v.id}: ${v.name} – ${v.beschreibung}`)),
+    liste('Symbole (id: Name)', o.symbole.map((s) => `${s.id}: ${s.name}`)),
+    liste('Galerie-Druckmotive (id: Name [Thema])', o.galerie.map((g) => `${g.id}: ${g.name} [${g.thema}]`)),
+    liste('Farbpalette (Name Hex)', o.farben.map((f) => `${f.name} ${f.hex}`)),
+  ].join('\n');
+}
+
+async function anfragenBegrenzen(request: Request, env: Env): Promise<boolean> {
+  const limit = Number(env.WUNSCH_LIMIT ?? '15');
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unbekannt';
+  // nur ein gekürzter Hash, keine IP-Adresse speichern
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip))))
+    .slice(0, 8)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  const stunde = new Date().toISOString().slice(0, 13);
+  const schluessel = `limit:${stunde}:${hash}`;
+  const anzahl = Number((await env.STATISTIK.get(schluessel)) ?? '0');
+  if (anzahl >= limit) return false;
+  await env.STATISTIK.put(schluessel, String(anzahl + 1), { expirationTtl: 7200 });
+  return true;
+}
+
+async function wunsch(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  if (!(await anfragenBegrenzen(request, env))) return json({ fehler: 'Zu viele Anfragen – bitte in einer Stunde erneut versuchen.' }, 429, cors);
+  const eingabe = (await request.json().catch(() => null)) as { text?: unknown; bild?: unknown; optionen?: unknown } | null;
+  const text = typeof eingabe?.text === 'string' ? eingabe.text.trim().slice(0, 1500) : '';
+  const bild = typeof eingabe?.bild === 'string' ? eingabe.bild : '';
+  if (!text && !bild) return json({ fehler: 'Bitte beschreibe deinen Wunsch.' }, 400, cors);
+  const treffer = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(bild);
+  if (bild && (!treffer || treffer[2].length > 2_000_000)) return json({ fehler: 'Das Foto ist zu groß oder kein Bild.' }, 400, cors);
+  const optionen = optionenLesen(eingabe?.optionen);
+
+  const inhalt: Anthropic.Beta.BetaContentBlockParam[] = [];
+  if (treffer) inhalt.push({ type: 'image', source: { type: 'base64', media_type: treffer[1] as 'image/jpeg' | 'image/png' | 'image/webp', data: treffer[2] } });
+  inhalt.push({ type: 'text', text: `Wunsch des Kunden:\n${text || '(nur Foto – bitte eine Torte im Stil des Fotos vorschlagen)'}` });
+
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  try {
+    const antwort = await client.beta.messages.create({
+      model: MODELL,
+      max_tokens: 8000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: [{ type: 'text', text: systemPrompt(optionen), cache_control: { type: 'ephemeral' } }],
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: schema(optionen) } },
+      messages: [{ role: 'user', content: inhalt }],
+    });
+    if (antwort.stop_reason === 'refusal') return json({ fehler: 'Diesen Wunsch können wir leider nicht umsetzen. Schreib uns gern direkt.' }, 422, cors);
+    if (antwort.stop_reason === 'max_tokens') return json({ fehler: 'Der Vorschlag war zu lang – bitte den Wunsch kürzer beschreiben.' }, 422, cors);
+    const textBlock = antwort.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text');
+    if (!textBlock) return json({ fehler: 'Kein Vorschlag erhalten.' }, 502, cors);
+    await zaehlen(env, 'wunsch', 'ki');
+    return json({ vorschlag: JSON.parse(textBlock.text) }, 200, cors);
+  } catch (fehler) {
+    if (fehler instanceof Anthropic.RateLimitError) return json({ fehler: 'Gerade sind viele Anfragen unterwegs – bitte gleich noch einmal versuchen.' }, 503, cors);
+    if (fehler instanceof Anthropic.APIError) return json({ fehler: `KI-Dienst nicht erreichbar (${fehler.status ?? 'Netzwerk'}).` }, 502, cors);
+    return json({ fehler: 'Unerwarteter Fehler.' }, 500, cors);
+  }
+}
+
+async function zaehlen(env: Env, art: string, id: string): Promise<void> {
+  const monat = new Date().toISOString().slice(0, 7);
+  const schluessel = `stat:${monat}:${art}:${id}`;
+  const anzahl = Number((await env.STATISTIK.get(schluessel)) ?? '0');
+  await env.STATISTIK.put(schluessel, String(anzahl + 1));
+}
+
+async function ereignis(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  const e = (await request.json().catch(() => null)) as { art?: unknown; id?: unknown } | null;
+  const art = typeof e?.art === 'string' ? e.art : '';
+  const id = typeof e?.id === 'string' ? e.id : '';
+  if (!EREIGNISSE.has(art) || !/^[\w-]{1,80}$/.test(id)) return json({ fehler: 'ungültig' }, 400, cors);
+  await zaehlen(env, art, id);
+  return new Response(null, { status: 204, headers: cors });
+}
+
+async function statistik(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  const schluessel = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  if (!env.ADMIN_SCHLUESSEL || schluessel !== env.ADMIN_SCHLUESSEL) return json({ fehler: 'Nicht berechtigt' }, 401, cors);
+  const zaehler: Array<{ monat: string; art: string; id: string; anzahl: number }> = [];
+  let cursor: string | undefined;
+  do {
+    const seite = await env.STATISTIK.list({ prefix: 'stat:', cursor });
+    for (const k of seite.keys) {
+      const [, monat, art, id] = k.name.split(':');
+      zaehler.push({ monat, art, id, anzahl: Number((await env.STATISTIK.get(k.name)) ?? '0') });
+    }
+    cursor = seite.list_complete ? undefined : seite.cursor;
+  } while (cursor);
+  return json({ zaehler }, 200, cors);
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const cors = corsKoepfe(request, env);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    const pfad = new URL(request.url).pathname;
+    if (request.method === 'POST' && pfad === '/wunsch') return wunsch(request, env, cors);
+    if (request.method === 'POST' && pfad === '/ereignis') return ereignis(request, env, cors);
+    if (request.method === 'GET' && pfad === '/statistik') return statistik(request, env, cors);
+    if (request.method === 'GET' && pfad === '/') return json({ dienst: 'Leckermailchen', ok: true }, 200, cors);
+    return json({ fehler: 'Nicht gefunden' }, 404, cors);
+  },
+};

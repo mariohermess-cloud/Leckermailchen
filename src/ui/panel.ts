@@ -30,6 +30,8 @@ import { groesseFuerGaeste } from '../modell/gaeste';
 import { auswahl, farbwahl, feld, h, kacheln, knopf, prozent, regler, schalter, svg, textfeld } from './elemente';
 import { galerieBild, galerieVorschau, motivGalerie } from '../archiv/galerieBilder';
 import { anfrageSenden } from './anfrage';
+import { anfrageZaehlen, zaehle } from '../ki/statistik';
+import { kiVorschlag, lokalerVorschlag, serverAdresse, vorschlagAnwenden } from '../ki/wunsch';
 import { bildEinlesen } from './bild';
 import type { Store } from './store';
 
@@ -140,10 +142,69 @@ export class Panel {
       karte.addEventListener('click', () => {
         this.store.ersetzen(thema.konfig);
         this.aktionen.ansichtZuruecksetzen();
+        zaehle('vorlage', thema.id);
       });
       raster.append(karte);
     }
-    return [raster];
+    return [this.wunschAssistent(), raster];
+  }
+
+  private wunschText = '';
+  private wunschBild: string | null = null;
+  private wunschAntwort = '';
+
+  /** Kundenwunsch in eigenen Worten → Tortenvorschlag (KI über den Server, sonst Stichwort-Assistent). */
+  private wunschAssistent(): HTMLElement {
+    const mitKi = !!serverAdresse();
+    const text = h('textarea', { rows: 3, maxlength: 1500, placeholder: 'z. B. „Dino-Torte in Grün für Paul, 6 Jahre, ca. 15 Kinder, mit Vulkan“' });
+    text.value = this.wunschText;
+    text.addEventListener('input', () => (this.wunschText = text.value));
+    const antwort = h('p', { class: 'wunsch-antwort', 'aria-live': 'polite' }, this.wunschAntwort);
+    antwort.hidden = !this.wunschAntwort;
+    const los = knopf(mitKi ? 'Torte vorschlagen ✨' : 'Torte vorschlagen', () => {
+      const eingabe = this.wunschText.trim();
+      if (!eingabe && !this.wunschBild) return text.focus();
+      los.disabled = true;
+      los.textContent = 'Einen Moment …';
+      const vorschlag = mitKi ? kiVorschlag(eingabe, this.wunschBild) : Promise.resolve(lokalerVorschlag(eingabe));
+      void vorschlag
+        .then((v) => {
+          this.wunschAntwort = v.erklaerung;
+          this.store.ersetzen(vorschlagAnwenden(v));
+          this.aktionen.ansichtZuruecksetzen();
+          zaehle('wunsch', mitKi ? 'ki' : 'lokal');
+        })
+        .catch((e: Error) => {
+          // ohne erreichbaren Server: Stichwort-Assistent als Ersatz
+          const v = lokalerVorschlag(eingabe);
+          this.wunschAntwort = `${e.message} Hier ein einfacher Vorschlag: ${v.erklaerung}`;
+          this.store.ersetzen(vorschlagAnwenden(v));
+        })
+        .finally(() => this.render());
+    }, 'haupt');
+    const teile: Node[] = [
+      h('strong', {}, 'Beschreib deine Wunschtorte'),
+      h('span', { class: 'wunsch-modus' }, mitKi ? 'KI-Assistent – versteht freie Beschreibungen und Fotos' : 'Schnell-Assistent – erkennt Thema, Farbe, Alter, Name und Gästezahl'),
+      text,
+    ];
+    if (mitKi) {
+      const datei = h('input', { type: 'file', accept: 'image/*', class: 'versteckt' });
+      datei.addEventListener('change', () => {
+        const f = datei.files?.[0];
+        if (f) void bildEinlesen(f, 1024, 0.82).then((url) => ((this.wunschBild = url), this.render()));
+      });
+      teile.push(
+        h(
+          'div',
+          { class: 'knopfreihe' },
+          knopf(this.wunschBild ? 'Anderes Inspirationsfoto' : '+ Inspirationsfoto', () => datei.click()),
+          this.wunschBild ? knopf('Foto entfernen', () => ((this.wunschBild = null), this.render()), 'klein') : null,
+          datei,
+        ),
+      );
+    }
+    teile.push(los, antwort);
+    return h('div', { class: 'karte wunsch', 'data-anker': 'wunsch' }, ...teile);
   }
 
   /* ---------- Form & Größe ---------- */
@@ -295,13 +356,14 @@ export class Panel {
     };
     const katalog = kosten.daten.katalog.filter((m) => m.aktiv).sort((x, y) => Number(y.trend) - Number(x.trend) || x.thema.localeCompare(y.thema, 'de'));
     for (const m of katalog) {
-      kachel(m.name, m.bild, a.katalog === m.id, m.trend, () =>
+      kachel(m.name, m.bild, a.katalog === m.id, m.trend, () => {
+        zaehle('katalog', m.id);
         this.umbau((k) => {
           k.aufleger.bild = m.bild;
           k.aufleger.katalog = m.id;
           k.aufleger.galerie = null;
-        }),
-      );
+        });
+      });
     }
     const themen = [...new Set(motivGalerie.map((m) => m.thema))];
     const filter = h('div', { class: 'motiv-filter' });
@@ -315,13 +377,14 @@ export class Panel {
     }
     for (const m of motivGalerie) {
       if (this.galerieThema !== 'Alle' && m.thema !== this.galerieThema) continue;
-      kachel(m.name, galerieVorschau(m.id), a.galerie === m.id, false, () =>
+      kachel(m.name, galerieVorschau(m.id), a.galerie === m.id, false, () => {
+        zaehle('galerie', m.id);
         this.umbau((k) => {
           k.aufleger.bild = galerieBild(m.id);
           k.aufleger.galerie = m.id;
           k.aufleger.katalog = null;
-        }),
-      );
+        });
+      });
     }
     for (const m of archiv.auflegerMotive) {
       if (this.galerieThema !== 'Alle') continue;
@@ -739,7 +802,7 @@ export class Panel {
     return [
       h('p', { class: 'hinweis' }, 'Dein Wunsch ist nicht dabei? Beschreib ihn uns – wir melden uns mit einem Angebot. Deine aktuelle Torte wird automatisch mitgeschickt.'),
       feld('Dein Wunsch', text),
-      knopf('Anfrage per E-Mail senden', () => void anfrageSenden(this.k, this.wunsch), 'haupt'),
+      knopf('Anfrage per E-Mail senden', () => (anfrageZaehlen(this.k), void anfrageSenden(this.k, this.wunsch)), 'haupt'),
       h('p', { class: 'hinweis' }, 'Öffnet dein E-Mail-Programm. Eigene Fotos bitte dort anhängen.'),
     ];
   }

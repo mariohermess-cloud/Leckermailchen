@@ -194,3 +194,11 @@ textarea, input[type='date'], input[type='email'] { font: inherit; padding: 8px 
 .kamera-leiste { position: absolute; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 12px; }
 .kamera-leiste button { font: inherit; font-size: 16px; padding: 11px 20px; border-radius: 24px; border: 0; background: #fff; color: #2b2523; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
 .kamera-leiste button:first-child { background: var(--akzent); color: #fff; }
+.stat-zeile { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13.5px; }
+.stat-zeile span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stat-balken { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--akzent) var(--anteil), var(--flaeche) var(--anteil)); }
+.stat-inhalt { display: grid; gap: 12px; }
+.wunsch { gap: 10px; }
+.wunsch textarea { min-height: 74px; }
+.wunsch-modus { font-size: 11.5px; color: var(--leise); }
+.wunsch-antwort { margin: 0; padding: 9px 11px; border-radius: 9px; background: #fff; border: 1px solid var(--rand); font-size: 13.5px; }

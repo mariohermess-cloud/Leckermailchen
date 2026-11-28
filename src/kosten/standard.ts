@@ -267,6 +267,7 @@ export function standardDaten(): KostenDaten {
       portionFlaeche: 33,
       preisAnzeigen: true,
       anfrageEmail: '',
+      serverUrl: '',
     },
   };
 }

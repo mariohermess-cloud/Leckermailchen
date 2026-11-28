@@ -3,3 +3,4 @@ dist/
 dist-einzeldatei/
 *.log
 .DS_Store
+.wrangler/

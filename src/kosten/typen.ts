@@ -150,6 +150,8 @@ export interface Einstellungen {
   preisAnzeigen: boolean;
   /** E-Mail-Adresse für Wunschanfragen ('' = Anfrage-Knopf ausblenden) */
   anfrageEmail: string;
+  /** Adresse des eigenen Servers (KI-Wunschtorte, Trend-Statistik), '' = ohne Server */
+  serverUrl: string;
 }
 
 /** Druckmotiv aus dem eigenen Katalog der Backstube (z. B. selbst gestaltete Trend-Motive). */
