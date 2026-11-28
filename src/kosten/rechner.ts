@@ -63,34 +63,41 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
   const posten: Posten[] = [];
   const verbrauch = new Map<string, ZutatVerbrauch>();
   const hinweise: string[] = [];
-  const m = daten.einstellungen.minuten;
-  let minuten = m.grund;
+  const ei = daten.einstellungen;
+  const m = ei.minuten;
+  let minuten = 0;
 
-  const verwende = (rezeptId: string | undefined, mass: Partial<Mass>, gruppe: string, text: string) => {
-    if (!rezeptId) return;
-    const rezept = daten.rezepte.find((x) => x.id === rezeptId);
-    if (!rezept) {
-      hinweise.push(`Rezept „${rezeptId}“ fehlt (${text})`);
-      return;
-    }
-    const f = faktor(rezept, mass);
-    if (f <= 0) return;
+  /** Rezept anteilig verwenden und als Posten (Material + Arbeitszeit) verbuchen. */
+  const verwende = (rezeptId: string | undefined, mass: Partial<Mass>, gruppe: string, text: string, arbeit = 0) => {
     let kosten = 0;
-    for (const p of rezept.positionen) {
-      const zutat = daten.zutaten.find((x) => x.id === p.zutat);
-      if (!zutat) {
-        hinweise.push(`Zutat „${p.zutat}“ aus „${rezept.name}“ fehlt`);
-        continue;
+    let name = '';
+    const rezept = rezeptId ? daten.rezepte.find((x) => x.id === rezeptId) : undefined;
+    if (rezeptId && !rezept) hinweise.push(`Rezept „${rezeptId}“ fehlt (${text})`);
+    if (rezept) {
+      name = rezept.name;
+      const f = faktor(rezept, mass);
+      for (const p of rezept.positionen) {
+        const zutat = daten.zutaten.find((x) => x.id === p.zutat);
+        if (!zutat) {
+          hinweise.push(`Zutat „${p.zutat}“ aus „${rezept.name}“ fehlt`);
+          continue;
+        }
+        const menge = p.menge * Math.max(0, f);
+        const preis = zutat.packung > 0 ? (menge * zutat.preis) / zutat.packung : 0;
+        kosten += preis;
+        const v = verbrauch.get(zutat.id) ?? { zutat, menge: 0, kosten: 0 };
+        v.menge += menge;
+        v.kosten += preis;
+        verbrauch.set(zutat.id, v);
       }
-      const menge = p.menge * f;
-      const preis = zutat.packung > 0 ? (menge * zutat.preis) / zutat.packung : 0;
-      kosten += preis;
-      const v = verbrauch.get(zutat.id) ?? { zutat, menge: 0, kosten: 0 };
-      v.menge += menge;
-      v.kosten += preis;
-      verbrauch.set(zutat.id, v);
     }
-    posten.push({ gruppe, text: `${text}: ${rezept.name}`, kosten });
+    if (kosten === 0 && arbeit === 0) return;
+    minuten += arbeit;
+    posten.push({ gruppe, text: name && name !== text ? `${text}: ${name}` : text, kosten, minuten: arbeit });
+  };
+  /** reine Arbeitszeit ohne Material */
+  const arbeitszeit = (gruppe: string, text: string, arbeit: number) => {
+    if (arbeit > 0) verwende(undefined, {}, gruppe, text, arbeit);
   };
 
   const einheit = einheitsMass(k.form);
@@ -98,6 +105,17 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
   const oberste = k.etagen.length - 1;
   let portionsFlaeche = 0;
   let seitenFlaeche = 0;
+
+  arbeitszeit('Allgemein', 'Grundaufwand (Planung, Backen vorbereiten, Abstimmung)', m.grund);
+  arbeitszeit('Allgemein', `Form „${finde(archiv.formen, k.form).name}“ (Zuschnitt, Kanten)`, (ei.formMinuten[k.form] ?? 0) * k.etagen.length);
+
+  // Farben, die angemischt werden müssen (je Farbton einmal), und Metallic-Elemente
+  const farben = new Set<string>();
+  let metallicTeile = 0;
+  const dekoFarbe = (hex: string) => {
+    if (istMetallic(hex)) metallicTeile += 1;
+    else if (hell(hex) < 225) farben.add(hex.toLowerCase());
+  };
 
   k.etagen.forEach((e, i) => {
     const r = e.durchmesser / 2;
@@ -110,29 +128,28 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     portionsFlaeche += flaecheOben;
     seitenFlaeche += seite;
 
-    verwende(e.teig || STANDARD_TEIG, { volumen }, gruppe, 'Teig');
+    verwende(e.teig || STANDARD_TEIG, { volumen }, gruppe, 'Teig, Backen & Einstreichen', m.etage);
     if (e.fuellung !== 'keine') verwende(e.fuellung || STANDARD_FUELLUNG, { volumen }, gruppe, 'Füllung');
-    verwende(zo.ueberzug[e.ueberzug], { flaeche }, gruppe, 'Überzug');
-    minuten += m.etage;
-    if (e.ueberzug === 'fondant') minuten += m.fondant;
+    verwende(zo.ueberzug[e.ueberzug], { flaeche }, gruppe, `Überzug ${finde(archiv.ueberzuege, e.ueberzug).name}`, ei.ueberzugMinuten[e.ueberzug] ?? 0);
 
-    if (istMetallic(e.farbe)) verwende(zo.metallic, { flaeche }, gruppe, 'Farbe');
-    else if (hell(e.farbe) < 225 && e.ueberzug !== 'ganache' && e.ueberzug !== 'naked') verwende(zo.einfaerben, { flaeche }, gruppe, 'Farbe');
+    if (istMetallic(e.farbe)) verwende(zo.metallic, { flaeche }, gruppe, 'Metallic-Überzug', m.metallic * 3);
+    else if (hell(e.farbe) < 225 && e.ueberzug !== 'ganache' && e.ueberzug !== 'naked') verwende(zo.einfaerben, { flaeche }, gruppe, 'Überzug einfärben', m.farbe);
 
     for (const [b, name] of [
       [e.borduereUnten, 'Bordüre unten'],
       [e.borduereOben, 'Bordüre oben'],
     ] as const) {
       if (b.typ === 'keine') continue;
-      verwende(zo.borduere[b.typ], { umfang }, gruppe, name);
-      minuten += m.borduere;
+      verwende(zo.borduere[b.typ], { umfang }, gruppe, `${name} (${finde(archiv.bordueren, b.typ).name})`, m.borduere * Math.max(1, umfang / 80));
+      dekoFarbe(b.farbe);
     }
     if (e.drip.aktiv) {
-      const laenge = 0.6 + e.drip.laenge * 0.8;
-      verwende(hell(e.drip.farbe) > 150 || istMetallic(e.drip.farbe) ? zo.dripHell : zo.dripDunkel, { umfang: umfang * laenge }, gruppe, 'Drip');
-      minuten += m.drip;
+      const menge = (0.6 + e.drip.laenge * 0.8) * (0.6 + e.drip.dichte * 0.8);
+      const helle = hell(e.drip.farbe) > 150 || istMetallic(e.drip.farbe);
+      verwende(helle ? zo.dripHell : zo.dripDunkel, { umfang: umfang * menge }, gruppe, 'Drip', m.drip);
+      if (istMetallic(e.drip.farbe)) metallicTeile += 2;
     }
-    if (i > 0) verwende(zo.stuetze, { stueck: 1 }, gruppe, 'Stütze');
+    if (i > 0) verwende(zo.stuetze, { stueck: 1 }, gruppe, 'Stützsystem & Stapeln', m.etage * 0.25);
   });
 
   // Streusel
@@ -140,19 +157,27 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     const r = k.etagen[oberste].durchmesser / 2;
     const oben = einheit.flaeche * r * r;
     const bereich = { oben, obenRand: oben * 0.3, seiteUnten: seitenFlaeche * 0.3, seiteGanz: seitenFlaeche, ueberall: oben + seitenFlaeche }[k.streusel.bereich];
-    verwende(zo.streusel[k.streusel.typ], { flaeche: bereich * (k.streusel.menge / 0.5) }, 'Deko', 'Streusel');
-    minuten += m.streusel;
+    const seitlich = k.streusel.bereich === 'seiteGanz' || k.streusel.bereich === 'seiteUnten' || k.streusel.bereich === 'ueberall';
+    verwende(zo.streusel[k.streusel.typ], { flaeche: bereich * (k.streusel.menge / 0.5) }, 'Deko', `Streusel ${finde(archiv.streusel, k.streusel.typ).name}`, m.streusel * (seitlich ? 2 : 1));
+    if (finde(archiv.streuselPaletten, k.streusel.palette).metallic) metallicTeile += 1;
   }
 
   for (const t of k.topper) {
-    verwende(zo.topper[t.typ], { stueck: t.anzahl }, 'Deko', `${t.anzahl} × ${finde(archiv.topper, t.typ).name}`);
-    minuten += m.topper * t.anzahl;
+    const eintrag = finde(archiv.topper, t.typ);
+    verwende(zo.topper[t.typ], { stueck: t.anzahl }, 'Deko', `${t.anzahl} × ${eintrag.name}`, m.topper * t.anzahl);
+    if (eintrag.faerbbar) dekoFarbe(t.farbe);
   }
 
   for (const s of k.symbole) {
+    const eintrag = finde(archiv.symbole, s.symbol);
     const anzahl = s.ort === 'seite' ? s.anzahl : 1;
-    verwende(zo.motiv, { stueck: anzahl * (s.groesse / 5) ** 2 }, 'Motive', `${anzahl} × ${finde(archiv.symbole, s.symbol).name}`);
-    minuten += m.motiv * anzahl;
+    const groesse = s.groesse / 5;
+    let arbeit = m.motiv * anzahl * Math.max(1, groesse);
+    if (eintrag.zweifarbig) arbeit += m.zweifarbig * anzahl;
+    verwende(zo.motiv, { stueck: anzahl * groesse ** 2 }, 'Motive', `${anzahl} × ${eintrag.name} (${s.groesse} cm)`, arbeit);
+    if (s.ort === 'stehend') verwende(zo.stab, { stueck: 1 }, 'Motive', `${eintrag.name} aufstellen`, m.aufstellen);
+    dekoFarbe(s.farbe);
+    if (eintrag.zweifarbig) dekoFarbe(s.farbe2);
   }
 
   for (const s of k.schrift) {
@@ -160,44 +185,61 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten): Kalkulation {
     if (n === 0) continue;
     const kurz = `„${s.text.length > 18 ? `${s.text.slice(0, 18)}…` : s.text}“`;
     if (s.ort === 'stecker') {
-      verwende(zo.stecker, { stueck: 1 }, 'Schrift', kurz);
+      verwende(zo.stecker, { stueck: 1 }, 'Schrift', `Stecker ${kurz}`, m.stecker);
     } else if (s.ort === 'stehend') {
-      verwende(zo.schriftStehend, { stueck: n * (s.groesse / 5) ** 2 }, 'Schrift', kurz);
-      minuten += m.zeichen * n * 2;
+      verwende(zo.schriftStehend, { stueck: n * (s.groesse / 5) ** 2 }, 'Schrift', `Stehend ${kurz}`, m.zeichen * n * 2 * Math.max(1, s.groesse / 5));
+      verwende(zo.stab, { stueck: n }, 'Schrift', `${kurz} aufstellen`, m.aufstellen);
+      dekoFarbe(s.farbe);
     } else {
       const id = s.ort === 'oben' ? zo.schriftOben : zo.schriftSeite;
-      verwende(id, { stueck: n * (s.groesse / 2) ** 2 }, 'Schrift', kurz);
-      minuten += m.zeichen * n;
+      verwende(id, { stueck: n * (s.groesse / 2) ** 2 }, 'Schrift', `${s.ort === 'oben' ? 'Oben' : 'Seitlich'} ${kurz}`, m.zeichen * n * Math.max(1, s.groesse / 2));
+      dekoFarbe(s.farbe);
     }
     if (s.ort === 'oben' && s.schild !== 'kein') {
-      verwende(zo.schild, { stueck: 1 }, 'Schrift', 'Schild');
-      minuten += m.schild;
+      verwende(zo.schild, { stueck: 1 }, 'Schrift', `Schild ${finde(archiv.schilder, s.schild).name}`, m.schild);
+      dekoFarbe(s.schildFarbe);
     }
   }
 
-  if (k.aufleger.aktiv && k.aufleger.band > 0) {
-    // Seitenband: Esspapier-Bögen (ca. 28 × 19 cm nutzbar) für den Umfang aller Etagen
-    let bandFlaeche = 0;
-    for (const e of k.etagen) bandFlaeche += einheit.umfang * (e.durchmesser / 2) * e.hoehe * k.aufleger.band;
-    const boegen = Math.ceil(bandFlaeche / (28 * 19));
-    verwende(zo.aufleger, { stueck: boegen }, 'Deko', `Seitenband (${boegen} ${boegen === 1 ? 'Bogen' : 'Bögen'})`);
-    minuten += m.aufleger * k.etagen.length;
-  }
-  if (k.aufleger.aktiv && k.aufleger.form !== 'ohne') {
-    verwende(zo.aufleger, { stueck: 1 }, 'Deko', 'Fotoaufleger');
-    minuten += m.aufleger;
-    if (k.aufleger.katalog) {
-      const motiv = daten.katalog.find((x) => x.id === k.aufleger.katalog);
-      if (motiv) posten.push({ gruppe: 'Deko', text: `Katalogmotiv: ${motiv.name}`, kosten: motiv.kosten });
-      else hinweise.push(`Katalogmotiv „${k.aufleger.katalog}“ fehlt`);
+  // Essbarer Druck: Bögen nach Fläche (ca. 28 × 19 cm nutzbar je Bogen)
+  const BOGEN = 28 * 19;
+  const a = k.aufleger;
+  if (a.aktiv) {
+    const rTop = k.etagen[oberste].durchmesser / 2;
+    const obenFlaeche = einheit.flaeche * rTop * rTop;
+    const obenUmfang = einheit.umfang * rTop;
+    if (a.form !== 'ohne') {
+      const druck = a.form === 'ganz' ? obenFlaeche : obenFlaeche * a.groesse * a.groesse * 0.55;
+      const boegen = Math.max(1, Math.ceil(druck / BOGEN));
+      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Aufleger oben (${boegen} ${boegen === 1 ? 'Bogen' : 'Bögen'})`, m.aufleger * boegen);
+      if (a.rand) {
+        const randUmfang = a.form === 'ganz' ? obenUmfang : obenUmfang * a.groesse * 0.75;
+        verwende(zo.auflegerRand, { umfang: randUmfang }, 'Druck', 'Gespritzter Rand um den Aufleger', m.auflegerRand);
+        dekoFarbe(a.randFarbe);
+      }
+    }
+    if (a.band > 0) {
+      let bandFlaeche = 0;
+      for (const e of k.etagen) bandFlaeche += einheit.umfang * (e.durchmesser / 2) * e.hoehe * a.band;
+      const boegen = Math.ceil(bandFlaeche / BOGEN);
+      verwende(zo.aufleger, { stueck: boegen }, 'Druck', `Seitenband (${boegen} ${boegen === 1 ? 'Bogen' : 'Bögen'})`, m.aufleger * k.etagen.length);
+    }
+    if (a.katalog) {
+      const motiv = daten.katalog.find((x) => x.id === a.katalog);
+      if (motiv) posten.push({ gruppe: 'Druck', text: `Katalogmotiv: ${motiv.name}`, kosten: motiv.kosten, minuten: 0 });
+      else hinweise.push(`Katalogmotiv „${a.katalog}“ fehlt`);
     }
   }
 
-  verwende(zo.platte[k.platte.typ], { stueck: 1 }, 'Zubehör', 'Platte');
+  // Farben anmischen und Metallic-Effekte
+  if (farben.size > 0) verwende(zo.farbeMischen, { stueck: farben.size }, 'Farben', `${farben.size} ${farben.size === 1 ? 'Farbe' : 'Farben'} anmischen`, m.farbe * farben.size);
+  if (metallicTeile > 0) verwende(zo.metallicDeko, { stueck: metallicTeile }, 'Farben', `Metallic-Effekt (${metallicTeile} ${metallicTeile === 1 ? 'Element' : 'Elemente'})`, m.metallic * metallicTeile);
+
+  verwende(zo.platte[k.platte.typ], { stueck: 1 }, 'Zubehör', `Platte ${finde(archiv.platten, k.platte.typ).name}`);
   verwende(zo.verpackung, { stueck: 1 }, 'Zubehör', 'Verpackung');
 
   const e = daten.einstellungen;
-  const zutatenSumme = posten.reduce((s, p) => s + p.kosten, 0);
+  const zutatenSumme = posten.reduce((summe, p) => summe + p.kosten, 0);
   const arbeit = (minuten / 60) * e.stundensatz;
   const selbstkosten = zutatenSumme + arbeit;
   const aufschlag = selbstkosten * (e.aufschlag / 100);

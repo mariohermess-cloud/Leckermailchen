@@ -71,6 +71,12 @@ Ein Klick auf einen Teil der 3D-Vorschau öffnet die passende Einstellung im Bed
 Das gilt für Etage, Bordüre, Drip, Schrift, Motiv, Deko, Streusel, Druck, Seitenband und Platte. Bei mehreren Etagen wird die richtige Etage gewählt.
 Mit der Maus zeigt ein Hinweis beim Darüberfahren, was sich dort einstellen lässt.
 
+## Preisprüfung
+
+Die Verwaltung hat den Tab **Preisprüfung**. Dort wird jede Einstellung des Konfigurators einzeln an einer Grundtorte ausprobiert, insgesamt über 90 Fälle.
+Zu jedem Fall siehst du, wie viel Material und Arbeitszeit er kostet und wie sich der Preis ändert.
+Eine Warnung erscheint, sobald eine Option nichts kostet und damit verschenkt würde. Code: `src/kosten/pruefung.ts`.
+
 ## Noch offen
 
 - Modellierte 3D-Figuren (Traktor, Dinos, Einhorn …) gibt es bisher nur als flache Motive.

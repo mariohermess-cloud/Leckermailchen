@@ -36,7 +36,18 @@ function ergaenze(roh: Partial<KostenDaten>): KostenDaten {
       topper: { ...s.zuordnung.topper, ...zo.topper },
       platte: { ...s.zuordnung.platte, ...zo.platte },
     },
-    einstellungen: { ...s.einstellungen, ...ei, minuten: { ...s.einstellungen.minuten, ...ei.minuten } },
+    einstellungen: {
+      ...s.einstellungen,
+      ...ei,
+      minuten: { ...s.einstellungen.minuten, ...ei.minuten },
+      formMinuten: { ...s.einstellungen.formMinuten, ...ei.formMinuten },
+      ueberzugMinuten: {
+        ...s.einstellungen.ueberzugMinuten,
+        // ältere Daten: Fondant-Zuschlag stand unter minuten.fondant
+        ...((ei.minuten as { fondant?: number } | undefined)?.fondant !== undefined ? { fondant: (ei.minuten as { fondant?: number }).fondant } : {}),
+        ...ei.ueberzugMinuten,
+      },
+    },
   };
 }
 

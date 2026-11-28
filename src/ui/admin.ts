@@ -1,6 +1,7 @@
 import { archiv } from '../archiv';
 import { berechne, euro, rezeptKosten } from '../kosten/rechner';
 import { kosten } from '../kosten/speicher';
+import { preisPruefung } from '../kosten/pruefung';
 import type { KatalogMotiv, Arbeitszeit, Bezug, Einheit, Einstellungen, Rezept, RezeptArt, Zuordnung, Zutat } from '../kosten/typen';
 import type { KuchenKonfig } from '../modell/typen';
 import { bildEinlesen } from './bild';
@@ -11,7 +12,7 @@ import { h, knopf } from './elemente';
  * Konfigurator-Elementen, Kalkulationsgrundlagen und eine Testrechnung der aktuellen Torte.
  */
 
-type Tab = 'katalog' | 'zutaten' | 'rezepte' | 'zuordnung' | 'kalkulation' | 'test' | 'daten';
+type Tab = 'katalog' | 'zutaten' | 'rezepte' | 'zuordnung' | 'kalkulation' | 'test' | 'pruefung' | 'daten';
 
 const TABS: Array<{ id: Tab; name: string }> = [
   { id: 'katalog', name: 'Motivkatalog' },
@@ -20,6 +21,7 @@ const TABS: Array<{ id: Tab; name: string }> = [
   { id: 'zuordnung', name: 'Zuordnung' },
   { id: 'kalkulation', name: 'Kalkulation' },
   { id: 'test', name: 'Testrechnung' },
+  { id: 'pruefung', name: 'Preisprüfung' },
   { id: 'daten', name: 'Daten & Veröffentlichen' },
 ];
 
@@ -133,6 +135,7 @@ export class AdminSeite {
       zuordnung: () => this.zuordnung(),
       kalkulation: () => this.kalkulation(),
       test: () => this.test(),
+      pruefung: () => this.pruefung(),
       daten: () => this.datenTab(),
     }[this.tab]();
     this.host.replaceChildren(
@@ -482,7 +485,11 @@ export class AdminSeite {
           einzeln('schriftStehend', 'Stehende Zahl (je Zeichen)'),
           einzeln('stecker', 'Stecker-Topper'),
           einzeln('schild', 'Namensschild'),
-          einzeln('aufleger', 'Fotoaufleger'),
+          einzeln('aufleger', 'Druckbogen (Aufleger, Seitenband)'),
+          einzeln('auflegerRand', 'Gespritzter Rand um den Aufleger'),
+          einzeln('farbeMischen', 'Farbe anmischen (je Farbton)'),
+          einzeln('metallicDeko', 'Metallic-Effekt (je Element)'),
+          einzeln('stab', 'Stäbchen für stehende Motive/Zahlen'),
           einzeln('stuetze', 'Stütze je obere Etage'),
           einzeln('verpackung', 'Verpackung je Torte'),
         ),
@@ -494,7 +501,7 @@ export class AdminSeite {
 
   private kalkulation(): Node[] {
     const e = this.d.einstellungen;
-    const feld = (name: string, key: keyof Omit<Einstellungen, 'minuten' | 'preisAnzeigen' | 'anfrageEmail'>, einheit: string) =>
+    const feld = (name: string, key: keyof Omit<Einstellungen, 'minuten' | 'preisAnzeigen' | 'anfrageEmail' | 'formMinuten' | 'ueberzugMinuten'>, einheit: string) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e[key], (w) => ((e[key] = w), this.speichern())), ` ${einheit}`));
     const minute = (name: string, key: keyof Arbeitszeit) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e.minuten[key], (w) => ((e.minuten[key] = w), this.speichern())), ' min'));
@@ -530,18 +537,87 @@ export class AdminSeite {
           h('legend', {}, 'Arbeitszeit'),
           minute('Grundaufwand je Torte', 'grund'),
           minute('je Etage (backen, füllen, einstreichen)', 'etage'),
-          minute('zusätzlich je Fondant-Etage', 'fondant'),
-          minute('je Bordüre', 'borduere'),
+          minute('je Bordüre (bis 80 cm Umfang)', 'borduere'),
           minute('je Drip', 'drip'),
-          minute('je Motiv', 'motiv'),
-          minute('je Schriftzeichen', 'zeichen'),
+          minute('je Motiv (5 cm)', 'motiv'),
+          minute('zusätzlich je zweifarbigem Motiv', 'zweifarbig'),
+          minute('stehendes Motiv/Zahl aufstellen', 'aufstellen'),
+          minute('je Schriftzeichen (2 cm)', 'zeichen'),
           minute('je Namensschild', 'schild'),
-          minute('Fotoaufleger', 'aufleger'),
+          minute('Stecker-Topper anbringen', 'stecker'),
+          minute('je Druckbogen (Aufleger, Seitenband)', 'aufleger'),
+          minute('gespritzter Rand um den Aufleger', 'auflegerRand'),
           minute('je Topper-Stück', 'topper'),
-          minute('Streusel', 'streusel'),
+          minute('Streusel (seitlich doppelt)', 'streusel'),
+          minute('je angemischtem Farbton', 'farbe'),
+          minute('je Metallic-Element', 'metallic'),
+        ),
+        h(
+          'fieldset',
+          { class: 'zuordnung' },
+          h('legend', {}, 'Zuschlag je Etage nach Form'),
+          ...archiv.formen.map((f) =>
+            h('label', { class: 'zuordnung-zeile' }, h('span', {}, f.name), h('span', { class: 'nowrap' }, zahlFeld(e.formMinuten[f.id] ?? 0, (w) => ((e.formMinuten[f.id] = w), this.speichern())), ' min')),
+          ),
+        ),
+        h(
+          'fieldset',
+          { class: 'zuordnung' },
+          h('legend', {}, 'Zuschlag je Etage nach Überzug'),
+          ...archiv.ueberzuege.map((u) =>
+            h('label', { class: 'zuordnung-zeile' }, h('span', {}, u.name), h('span', { class: 'nowrap' }, zahlFeld(e.ueberzugMinuten[u.id] ?? 0, (w) => ((e.ueberzugMinuten[u.id] = w), this.speichern())), ' min')),
+          ),
         ),
       ),
       h('p', { class: 'admin-hilfe' }, 'Hinweis: Steuersatz bitte mit der Buchhaltung abstimmen (Luxemburg: 3 % für die meisten Lebensmittel).'),
+    ];
+  }
+
+  /* ---------- Preisprüfung ---------- */
+
+  private pruefung(): Node[] {
+    const punkte = preisPruefung(this.d);
+    const offen = punkte.filter((p) => !p.kostenlos && p.material < 0.005 && p.minuten <= 0);
+    const tbody = h('tbody', {});
+    let bereich = '';
+    for (const p of punkte) {
+      if (p.bereich !== bereich) {
+        bereich = p.bereich;
+        tbody.append(h('tr', { class: 'gruppe' }, h('th', { colspan: 5 }, bereich)));
+      }
+      const status = p.kostenlos ? '–' : p.material >= 0.005 || p.minuten > 0 ? (p.preis >= 0.005 ? '✓' : '↓') : '⚠';
+      const klasse = status === '⚠' ? 'warnung' : status === '↓' ? 'leise' : '';
+      tbody.append(
+        h(
+          'tr',
+          { class: klasse },
+          h('td', { class: 'status' }, status),
+          h('td', {}, p.name, p.kostenlos ? h('span', { class: 'leise' }, ` (kostet bewusst nichts: ${p.kostenlos})`) : null),
+          h('td', { class: 'rechts' }, p.material ? euro(p.material) : '–'),
+          h('td', { class: 'rechts leise nowrap' }, p.minuten ? `${zahl(p.minuten, 0)} min` : '–'),
+          h('td', { class: 'rechts' }, `${p.preis >= 0 ? '+' : ''}${euro(p.preis)}`),
+        ),
+      );
+    }
+    return [
+      h(
+        'p',
+        { class: 'admin-hilfe' },
+        'Jede Einstellung wird einzeln an einer schlichten Grundtorte (rund, Ø 22 cm, weiße Buttercreme) ausprobiert. ✓ = verändert den Preis, ⚠ = kostet nichts und würde verschenkt, ↓ = kostet Material/Zeit, ist aber günstiger als der Vergleich (z. B. kleinere Fläche), – = kostet bewusst nichts (z. B. Position oder Schriftart). Nach jeder Änderung an Zutaten, Rezepten oder Zeiten hier erneut prüfen.',
+      ),
+      offen.length
+        ? h('div', { class: 'admin-warnung' }, h('strong', {}, `${offen.length} Einstellung(en) ohne Preis:`), ...offen.map((p) => h('div', {}, `⚠ ${p.bereich}: ${p.name}`)))
+        : h('div', { class: 'admin-ok' }, '✓ Jede kostenpflichtige Einstellung verändert den Preis.'),
+      h(
+        'div',
+        { class: 'admin-tabelle-rahmen' },
+        h(
+          'table',
+          { class: 'admin-tabelle pruef-tabelle' },
+          h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Einstellung'), h('th', { class: 'rechts' }, 'Material'), h('th', { class: 'rechts' }, 'Arbeit'), h('th', { class: 'rechts' }, 'Preis'))),
+          tbody,
+        ),
+      ),
     ];
   }
 
@@ -551,12 +627,13 @@ export class AdminSeite {
     const k = berechne(this.aktuelleTorte(), this.d);
     const e = this.d.einstellungen;
     const zeile = (text: string, wert: string, klasse = '') => h('tr', { class: klasse }, h('td', {}, text), h('td', { class: 'rechts' }, wert));
+    const zeile3 = (text: string, kosten: string, min: string) => h('tr', {}, h('td', {}, text), h('td', { class: 'rechts' }, kosten), h('td', { class: 'rechts leise nowrap' }, min));
     const gruppen = new Map<string, typeof k.posten>();
     for (const p of k.posten) gruppen.set(p.gruppe, [...(gruppen.get(p.gruppe) ?? []), p]);
     const posten = h('tbody', {});
     for (const [g, liste] of gruppen) {
-      posten.append(h('tr', { class: 'gruppe' }, h('th', { colspan: 2 }, g)));
-      for (const p of liste) posten.append(zeile(p.text, euro(p.kosten)));
+      posten.append(h('tr', { class: 'gruppe' }, h('th', { colspan: 3 }, g)));
+      for (const p of liste) posten.append(zeile3(p.text, euro(p.kosten), p.minuten ? `${zahl(p.minuten, 0)} min` : '–'));
     }
     return [
       h('p', { class: 'admin-hilfe' }, 'Kalkulation der Torte, die gerade im Konfigurator eingestellt ist.'),
@@ -567,8 +644,8 @@ export class AdminSeite {
         h(
           'div',
           {},
-          h('h2', {}, 'Rezepte'),
-          h('table', { class: 'admin-tabelle' }, posten),
+          h('h2', {}, 'Material & Arbeitszeit'),
+          h('table', { class: 'admin-tabelle' }, h('thead', {}, h('tr', {}, h('th', {}, 'Posten'), h('th', { class: 'rechts' }, 'Material'), h('th', { class: 'rechts' }, 'Arbeit'))), posten),
         ),
         h(
           'div',
