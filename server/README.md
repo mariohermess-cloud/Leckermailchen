@@ -15,7 +15,18 @@ Für die Begrenzung der Anfragen wird ein gekürzter Hash der IP-Adresse 2 Stund
 - einen API-Schlüssel von [Anthropic](https://console.anthropic.com/). Eine Wunschtorte kostet etwa 2–5 Cent. Lege in der Anthropic-Konsole am besten ein monatliches Ausgabenlimit fest.
 - Node.js auf deinem Computer
 
-## Einrichten (einmalig, ca. 10 Minuten)
+## Einrichten ganz im Browser (ohne Node.js)
+
+1. Den Code bündeln (oder die fertige Datei verwenden): `npx wrangler deploy --dry-run --minify --outdir dist`. Das ergibt `dist/index.js`.
+2. Bei Cloudflare den KV-Speicher `leckermailchen-statistik` anlegen.
+3. Einen Worker „Hello World“ namens `leckermailchen` anlegen, mit **Edit code** den Inhalt von `dist/index.js` einfügen und auf **Deploy** klicken.
+4. **Settings → Bindings**: Den KV-Speicher als `STATISTIK` verbinden.
+5. **Settings → Variables and Secrets**:
+   - Als Text: `ERLAUBTE_ORIGIN` und `WUNSCH_LIMIT`
+   - Als Secret: `ANTHROPIC_API_KEY` und `ADMIN_SCHLUESSEL`
+6. Die Worker-Adresse aufrufen. Dort sollte `{"dienst":"Leckermailchen","ok":true}` stehen.
+
+## Einrichten mit der Kommandozeile (einmalig, ca. 10 Minuten)
 
 Im Ordner `server/`:
 
