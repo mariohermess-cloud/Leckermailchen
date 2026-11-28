@@ -77,6 +77,13 @@ Der Kunde wählt im Abschnitt „Termin & Lieferung“ den Wunschtermin, Abholun
 Die Preise dafür stellst du in der Verwaltung unter „Kalkulation“ ein: Lieferpauschale, km-Preis, maximale Entfernung, Minuten für den Aufbau, Eilzuschlag-Stufen und Mindestvorlauf.
 Der Eilzuschlag ist ein Prozentsatz auf den Tortenpreis, Lieferung und Aufbau kommen danach dazu. Der Mindestpreis gilt nur für die Torte.
 
+## Allergien & Ernährung
+
+Im Abschnitt „Allergien & Ernährung“ wählt der Kunde Sonderwünsche: glutenfrei, laktosefrei, vegan, ohne Ei oder ohne Nüsse.
+Jede Option verteuert die Lebensmittelkosten um einen Prozentsatz (Ersatzzutaten) und bringt zusätzliche Minuten für getrennte Zubereitung und Reinigung.
+Optionen, Prozente und Minuten pflegst du in der Verwaltung unter „Kalkulation“. Dort kannst du Optionen auch anlegen, ausblenden oder löschen.
+Der Konfigurator zeigt einen Hinweis zu Spuren von Allergenen.
+
 ## Preisprüfung
 
 Die Verwaltung hat den Tab **Preisprüfung**. Dort wird jede Einstellung des Konfigurators einzeln an einer Grundtorte ausprobiert, insgesamt über 90 Fälle.

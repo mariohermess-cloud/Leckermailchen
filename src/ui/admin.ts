@@ -501,7 +501,7 @@ export class AdminSeite {
 
   private kalkulation(): Node[] {
     const e = this.d.einstellungen;
-    const feld = (name: string, key: keyof Omit<Einstellungen, 'minuten' | 'preisAnzeigen' | 'anfrageEmail' | 'formMinuten' | 'ueberzugMinuten' | 'eilStufen'>, einheit: string) =>
+    const feld = (name: string, key: keyof Omit<Einstellungen, 'minuten' | 'preisAnzeigen' | 'anfrageEmail' | 'formMinuten' | 'ueberzugMinuten' | 'eilStufen' | 'allergieOptionen'>, einheit: string) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e[key], (w) => ((e[key] = w), this.speichern())), ` ${einheit}`));
     const minute = (name: string, key: keyof Arbeitszeit) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e.minuten[key], (w) => ((e.minuten[key] = w), this.speichern())), ' min'));
@@ -566,12 +566,42 @@ export class AdminSeite {
         h(
           'fieldset',
           { class: 'zuordnung' },
+          h('legend', {}, 'Allergien & Ernährung'),
+          h('p', { class: 'admin-hilfe' }, 'Prozent auf die Lebensmittelkosten (teurere Ersatzzutaten) plus Minuten je Torte (getrennte Zubereitung, Reinigung). „Wählbar“ aus = Kunde sieht die Option nicht.'),
+          ...e.allergieOptionen.map((o, i) => {
+            const aktiv = h('input', { type: 'checkbox', title: 'für Kunden wählbar' });
+            aktiv.checked = o.aktiv;
+            aktiv.addEventListener('change', () => ((o.aktiv = aktiv.checked), this.speichern()));
+            return h(
+              'div',
+              { class: 'allergie-zeile' },
+              textEingabe(o.name, (w) => ((o.name = w), this.speichern()), { 'aria-label': 'Name' }),
+              h('span', { class: 'nowrap' }, '+', zahlFeld(o.prozent, (w) => ((o.prozent = w), this.speichern())), ' %'),
+              h('span', { class: 'nowrap' }, '+', zahlFeld(o.minuten, (w) => ((o.minuten = w), this.speichern())), ' min'),
+              h('label', { class: 'schalter' }, aktiv, h('span', {}, 'wählbar')),
+              knopf('✕', () => {
+                if (!confirm(`Option „${o.name}“ löschen?`)) return;
+                e.allergieOptionen.splice(i, 1);
+                this.speichern();
+                this.render();
+              }, 'klein'),
+            );
+          }),
+          h(
+            'div',
+            { class: 'knopfreihe' },
+            knopf('+ Option', () => (e.allergieOptionen.push({ id: neueId('a'), name: 'Neuer Sonderwunsch', prozent: 10, minuten: 10, aktiv: true }), this.speichern(), this.render()), 'klein'),
+          ),
+        ),
+        h(
+          'fieldset',
+          { class: 'zuordnung' },
           h('legend', {}, 'Eilzuschlag'),
           ...e.eilStufen.map((stufe, i) =>
             h(
               'label',
-              { class: 'zuordnung-zeile' },
-              h('span', { class: 'nowrap' }, 'Termin in höchstens ', zahlFeld(stufe.tage, (w) => ((e.eilStufen[i].tage = Math.round(w)), this.speichern())), ' Tagen'),
+              { class: 'eil-zeile' },
+              h('span', { class: 'nowrap' }, 'Termin in ≤ ', zahlFeld(stufe.tage, (w) => ((e.eilStufen[i].tage = Math.round(w)), this.speichern())), ' Tagen'),
               h('span', { class: 'nowrap' }, '+ ', zahlFeld(stufe.prozent, (w) => ((e.eilStufen[i].prozent = w), this.speichern())), ' %'),
             ),
           ),

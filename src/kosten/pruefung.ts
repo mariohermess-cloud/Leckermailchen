@@ -150,6 +150,12 @@ function faelle(): Fall[] {
   add(P, 'Drip etwas länger', (k) => (k.etagen[0].drip.laenge = 0.6), drip);
   add(P, 'Bordüre auf 1 cm größerer Torte', (k) => (k.etagen[0].durchmesser += 1), (k) => (k.etagen[0].borduereUnten = { typ: 'tupfen', farbe: WEISS }));
 
+  // Allergien & Ernährung
+  for (const o of aktuelleDaten.einstellungen.allergieOptionen) {
+    add('Allergien & Ernährung', `${o.name}${o.aktiv ? '' : ' (für Kunden ausgeblendet)'}`, (k) => k.allergien.push(o.id));
+  }
+  add('Allergien & Ernährung', 'Glutenfrei wächst mit der Tortengröße', (k) => (k.etagen[0].durchmesser += 4), (k) => k.allergien.push('glutenfrei'));
+
   // Termin & Lieferung
   const T = 'Termin & Lieferung';
   const inTagen = (n: number) => {

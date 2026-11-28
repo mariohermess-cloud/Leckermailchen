@@ -99,6 +99,18 @@ export interface Arbeitszeit {
   auflegerRand: number;
 }
 
+/** Sonderwunsch wie „glutenfrei“: teurere Ersatzzutaten (Prozent auf Lebensmittel) und Mehraufwand. */
+export interface AllergieOption {
+  id: string;
+  name: string;
+  /** Aufschlag in % auf die Lebensmittelkosten (Ersatzzutaten) */
+  prozent: number;
+  /** zusätzliche Minuten je Torte (getrennte Zubereitung, Reinigung) */
+  minuten: number;
+  /** für Kunden wählbar */
+  aktiv: boolean;
+}
+
 export interface Einstellungen {
   /** € pro Arbeitsstunde */
   stundensatz: number;
@@ -126,6 +138,8 @@ export interface Einstellungen {
   aufbauMinuten: number;
   /** Eilzuschlag: Bestellung höchstens `tage` vor dem Termin → `prozent` Aufschlag (die kleinste passende Stufe gilt) */
   eilStufen: Array<{ tage: number; prozent: number }>;
+  /** Allergie- und Ernährungswünsche, die der Kunde wählen kann */
+  allergieOptionen: AllergieOption[];
   /** Mindestvorlauf in Tagen (kürzer: Hinweis „nur nach Rücksprache“) */
   minVorlauf: number;
   /** Mindestanteil eines Druckbogens je Druck (Aufleger bzw. Seitenband), z. B. 0.5 */

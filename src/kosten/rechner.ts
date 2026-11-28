@@ -255,6 +255,19 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten, heute = new Date()
   if (farben.size > 0) verwende(zo.farbeMischen, { stueck: farben.size }, 'Farben', `${farben.size} ${farben.size === 1 ? 'Farbe' : 'Farben'} anmischen`, m.farbe * farben.size);
   if (metallicTeile > 0) verwende(zo.metallicDeko, { stueck: metallicTeile }, 'Farben', `Metallic-Effekt (${metallicTeile} ${metallicTeile === 1 ? 'Element' : 'Elemente'})`, m.metallic * metallicTeile);
 
+  // Allergie- und Ernährungswünsche: Aufschlag auf alle Lebensmittel (ohne Zubehör) und Mehraufwand
+  const lebensmittel = posten.reduce((summe, p) => summe + p.kosten, 0);
+  for (const id of k.allergien) {
+    const o = ei.allergieOptionen.find((x) => x.id === id);
+    if (!o) {
+      hinweise.push(`Sonderwunsch „${id}“ ist nicht mehr angelegt`);
+      continue;
+    }
+    const kosten = lebensmittel * (o.prozent / 100);
+    minuten += o.minuten;
+    posten.push({ gruppe: 'Sonderwünsche', text: `${o.name}${o.prozent ? ` (+${o.prozent} % auf Zutaten)` : ''}`, kosten, minuten: o.minuten });
+  }
+
   verwende(zo.platte[k.platte.typ], { stueck: 1 }, 'Zubehör', `Platte ${finde(archiv.platten, k.platte.typ).name}`);
   verwende(zo.verpackung, { stueck: 1 }, 'Zubehör', 'Verpackung');
 

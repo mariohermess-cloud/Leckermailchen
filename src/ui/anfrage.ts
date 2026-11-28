@@ -36,6 +36,10 @@ export function zusammenfassung(k: KuchenKonfig): string {
   for (const t of k.topper) z.push(`Deko: ${t.anzahl} × ${name(archiv.topper, t.typ)}`);
   if (k.streusel.typ !== 'keine') z.push(`Streusel: ${name(archiv.streusel, k.streusel.typ)}`);
   z.push(`Platte: ${name(archiv.platten, k.platte.typ)}`);
+  if (k.allergien.length) {
+    const namen = k.allergien.map((id) => kosten.daten.einstellungen.allergieOptionen.find((o) => o.id === id)?.name ?? id);
+    z.push(`Allergien & Ernährung: ${namen.join(', ')}`);
+  }
   const b = k.bestellung;
   z.push(b.lieferung ? `Übergabe: Lieferung, ca. ${b.km} km${b.aufbau ? ', mit Aufbau vor Ort' : ''}` : 'Übergabe: Abholung');
   const kalk = berechne(k, kosten.daten);

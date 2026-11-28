@@ -75,6 +75,9 @@ export class Panel {
       this.abschnitt('themen', 'Vorlagen', this.themen()),
       this.abschnitt('form', 'Form & Größe', this.form()),
       this.abschnitt('ueberzug', 'Teig, Füllung & Überzug', this.ueberzug()),
+      ...(kosten.daten.einstellungen.allergieOptionen.some((o) => o.aktiv)
+        ? [this.abschnitt('allergien', 'Allergien & Ernährung', this.allergien(), this.k.allergien.length)]
+        : []),
       this.abschnitt('rand', 'Bordüren & Drip', this.rand()),
       this.abschnitt('schrift', 'Schrift, Namen & Zahlen', this.schrift(), this.k.schrift.length),
       this.abschnitt('aufleger', 'Motive & Fotodruck', this.aufleger(), this.k.aufleger.aktiv ? 1 : 0),
@@ -578,6 +581,7 @@ export class Panel {
         { class: 'preis-info' },
         [
           `für ca. ${kalk.portionen} Stück`,
+          this.k.allergien.length ? 'inkl. Sonderwünsche' : '',
           kalk.eilProzent ? `inkl. ${kalk.eilProzent} % Eilzuschlag` : '',
           kalk.lieferung ? `inkl. Lieferung${kalk.aufbau ? ' & Aufbau' : ''}` : '',
           `inkl. ${e.mwst.toString().replace('.', ',')} % MwSt.`,
@@ -589,6 +593,29 @@ export class Panel {
   }
 
   private wunsch = '';
+
+  private allergien(): Node[] {
+    const optionen = kosten.daten.einstellungen.allergieOptionen.filter((o) => o.aktiv);
+    return [
+      h('p', { class: 'hinweis' }, 'Wir backen deine Torte auf Wunsch mit passenden Ersatzzutaten. Das kostet etwas mehr, weil Zutaten teurer sind und wir getrennt arbeiten.'),
+      h(
+        'div',
+        { class: 'allergie-wahl' },
+        ...optionen.map((o) =>
+          schalter(o.name, this.k.allergien.includes(o.id), (an) =>
+            this.umbau((k) => {
+              k.allergien = an ? [...k.allergien, o.id] : k.allergien.filter((x) => x !== o.id);
+            }),
+          ),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'hinweis' },
+        'Wichtig: In unserer Backstube werden auch Gluten, Milch, Eier, Nüsse und weitere Allergene verarbeitet. Spuren können wir nicht vollständig ausschließen. Bei schweren Allergien sprich bitte vor der Bestellung mit uns.',
+      ),
+    ];
+  }
 
   private lieferung(): Node[] {
     const b = this.k.bestellung;
