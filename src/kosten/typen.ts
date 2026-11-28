@@ -116,6 +116,18 @@ export interface Einstellungen {
   rundung: number;
   /** Mindestpreis (€) */
   mindestpreis: number;
+  /** Lieferung: Pauschale je Fahrt (€) */
+  lieferGrund: number;
+  /** Lieferung: € je km einfache Strecke (Hin- und Rückfahrt einkalkuliert) */
+  lieferProKm: number;
+  /** größte Lieferentfernung in km (darüber Hinweis „auf Anfrage“) */
+  lieferMaxKm: number;
+  /** Aufbau vor Ort in Minuten (wird mit dem Stundensatz berechnet) */
+  aufbauMinuten: number;
+  /** Eilzuschlag: Bestellung höchstens `tage` vor dem Termin → `prozent` Aufschlag (die kleinste passende Stufe gilt) */
+  eilStufen: Array<{ tage: number; prozent: number }>;
+  /** Mindestvorlauf in Tagen (kürzer: Hinweis „nur nach Rücksprache“) */
+  minVorlauf: number;
   /** Mindestanteil eines Druckbogens je Druck (Aufleger bzw. Seitenband), z. B. 0.5 */
   minBogen: number;
   /** cm² Oberseite je Portion */
@@ -175,6 +187,14 @@ export interface Kalkulation {
   netto: number;
   mwst: number;
   brutto: number;
+  /** Eilzuschlag (netto) und angewandter Prozentsatz */
+  eilzuschlag: number;
+  eilProzent: number;
+  /** Lieferung und Aufbau (netto) */
+  lieferung: number;
+  aufbau: number;
+  /** Tage bis zum Wunschtermin (null = kein Termin) */
+  tageBisTermin: number | null;
   /** gerundeter Endpreis */
   preis: number;
   portionen: number;

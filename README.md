@@ -71,6 +71,12 @@ Ein Klick auf einen Teil der 3D-Vorschau öffnet die passende Einstellung im Bed
 Das gilt für Etage, Bordüre, Drip, Schrift, Motiv, Deko, Streusel, Druck, Seitenband und Platte. Bei mehreren Etagen wird die richtige Etage gewählt.
 Mit der Maus zeigt ein Hinweis beim Darüberfahren, was sich dort einstellen lässt.
 
+## Termin, Lieferung & Eilzuschlag
+
+Der Kunde wählt im Abschnitt „Termin & Lieferung“ den Wunschtermin, Abholung oder Lieferung (Entfernung in km) und auf Wunsch Aufbau vor Ort.
+Die Preise dafür stellst du in der Verwaltung unter „Kalkulation“ ein: Lieferpauschale, km-Preis, maximale Entfernung, Minuten für den Aufbau, Eilzuschlag-Stufen und Mindestvorlauf.
+Der Eilzuschlag ist ein Prozentsatz auf den Tortenpreis, Lieferung und Aufbau kommen danach dazu. Der Mindestpreis gilt nur für die Torte.
+
 ## Preisprüfung
 
 Die Verwaltung hat den Tab **Preisprüfung**. Dort wird jede Einstellung des Konfigurators einzeln an einer Grundtorte ausprobiert, insgesamt über 90 Fälle.

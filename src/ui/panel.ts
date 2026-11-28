@@ -81,6 +81,7 @@ export class Panel {
       this.abschnitt('motive', 'Motive', this.motive(), this.k.symbole.length),
       this.abschnitt('deko', 'Deko & Streusel', this.deko(), this.k.topper.length + (this.k.streusel.typ !== 'keine' ? 1 : 0)),
       this.abschnitt('platte', 'Tortenplatte', this.platte()),
+      this.abschnitt('lieferung', 'Termin & Lieferung', this.lieferung(), this.k.bestellung.lieferung || this.k.bestellung.termin ? 1 : 0),
       ...(kosten.daten.einstellungen.anfrageEmail.trim() ? [this.abschnitt('anfrage', 'Anfrage senden', this.anfrage())] : []),
       this.fuss(),
       ...(this.preisLeiste() ?? []),
@@ -572,24 +573,77 @@ export class Panel {
     this.preisEl.replaceChildren(
       h('span', { class: 'preis-titel' }, 'Richtpreis'),
       h('strong', { class: 'preis-wert' }, `ca. ${euro(kalk.preis)}`),
-      h('span', { class: 'preis-info' }, `für ca. ${kalk.portionen} Stück · inkl. ${e.mwst.toString().replace('.', ',')} % MwSt.`),
+      h(
+        'span',
+        { class: 'preis-info' },
+        [
+          `für ca. ${kalk.portionen} Stück`,
+          kalk.eilProzent ? `inkl. ${kalk.eilProzent} % Eilzuschlag` : '',
+          kalk.lieferung ? `inkl. Lieferung${kalk.aufbau ? ' & Aufbau' : ''}` : '',
+          `inkl. ${e.mwst.toString().replace('.', ',')} % MwSt.`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      ),
     );
   }
 
   private wunsch = '';
-  private termin = '';
+
+  private lieferung(): Node[] {
+    const b = this.k.bestellung;
+    const e = kosten.daten.einstellungen;
+    const heute = new Date();
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const datum = h('input', { type: 'date', value: b.termin, min: iso(heute) });
+    const info = h('p', { class: 'hinweis' });
+    const zeigeInfo = () => {
+      const kalk = berechne(this.k, kosten.daten);
+      const teile: string[] = [];
+      if (kalk.tageBisTermin !== null && kalk.tageBisTermin < e.minVorlauf) teile.push(`⚠ Weniger als ${e.minVorlauf} Tag(e) Vorlauf – bitte vorher anfragen.`);
+      if (kalk.eilProzent > 0) teile.push(`Eilzuschlag ${kalk.eilProzent} %, weil der Termin in ${kalk.tageBisTermin} Tag(en) ist.`);
+      else if (kalk.tageBisTermin !== null && kalk.tageBisTermin >= 0) teile.push('Kein Eilzuschlag.');
+      const stufen = [...e.eilStufen].sort((x, y) => y.tage - x.tage);
+      if (stufen.length && kalk.eilProzent === 0) teile.push(`Tipp: Bestell mehr als ${stufen[0].tage} Tage vorher, dann gibt es keinen Eilzuschlag.`);
+      info.textContent = teile.join(' ');
+    };
+    datum.addEventListener('input', () => {
+      this.setze((k) => (k.bestellung.termin = datum.value));
+      zeigeInfo();
+    });
+    zeigeInfo();
+    const teile: Node[] = [
+      feld('Wunschtermin', datum),
+      info,
+      kacheln(
+        'Übergabe',
+        b.lieferung ? 'liefern' : 'abholen',
+        [
+          { id: 'abholen', name: 'Abholung' },
+          { id: 'liefern', name: 'Lieferung' },
+        ] as const,
+        (w) => this.umbau((k) => (k.bestellung.lieferung = w === 'liefern')),
+        'text',
+      ),
+    ];
+    if (b.lieferung) {
+      teile.push(
+        regler('Entfernung (einfache Strecke)', b.km, { min: 0, max: Math.max(60, e.lieferMaxKm + 10), schritt: 1, einheit: ' km' }, (w) => this.setze((k) => (k.bestellung.km = w))),
+        h('p', { class: 'hinweis' }, `Lieferung: ${euro(e.lieferGrund)} + ${euro(e.lieferProKm)} je km (zzgl. MwSt.). Über ${e.lieferMaxKm} km nur auf Anfrage.`),
+        schalter('Aufbau vor Ort (z. B. bei Etagentorten)', b.aufbau, (an) => this.setze((k) => (k.bestellung.aufbau = an))),
+      );
+    }
+    return teile;
+  }
 
   private anfrage(): Node[] {
     const text = h('textarea', { rows: 4, placeholder: 'z. B. Lieblingsfarben, Figur, Thema, Allergien, Anzahl Gäste …' });
     text.value = this.wunsch;
     text.addEventListener('input', () => (this.wunsch = text.value));
-    const datum = h('input', { type: 'date', value: this.termin });
-    datum.addEventListener('input', () => (this.termin = datum.value));
     return [
       h('p', { class: 'hinweis' }, 'Dein Wunsch ist nicht dabei? Beschreib ihn uns – wir melden uns mit einem Angebot. Deine aktuelle Torte wird automatisch mitgeschickt.'),
       feld('Dein Wunsch', text),
-      feld('Wunschtermin', datum),
-      knopf('Anfrage per E-Mail senden', () => anfrageSenden(this.k, this.wunsch, this.termin), 'haupt'),
+      knopf('Anfrage per E-Mail senden', () => anfrageSenden(this.k, this.wunsch), 'haupt'),
       h('p', { class: 'hinweis' }, 'Öffnet dein E-Mail-Programm. Eigene Fotos bitte dort anhängen.'),
     ];
   }

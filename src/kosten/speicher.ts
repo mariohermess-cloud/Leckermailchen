@@ -40,6 +40,7 @@ function ergaenze(roh: Partial<KostenDaten>): KostenDaten {
       ...s.einstellungen,
       ...ei,
       minuten: { ...s.einstellungen.minuten, ...ei.minuten },
+      eilStufen: Array.isArray(ei.eilStufen) ? ei.eilStufen : s.einstellungen.eilStufen,
       formMinuten: { ...s.einstellungen.formMinuten, ...ei.formMinuten },
       ueberzugMinuten: {
         ...s.einstellungen.ueberzugMinuten,

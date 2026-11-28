@@ -153,6 +153,18 @@ export interface PlatteKonfig {
   typ: string;
 }
 
+/** Termin und Übergabe: bestimmen Eil- und Lieferzuschlag. */
+export interface BestellKonfig {
+  /** Wunschtermin als ISO-Datum (JJJJ-MM-TT), '' = noch offen */
+  termin: string;
+  /** true = Lieferung, false = Abholung */
+  lieferung: boolean;
+  /** einfache Entfernung in km */
+  km: number;
+  /** Aufbau vor Ort (z. B. Etagentorte) */
+  aufbau: boolean;
+}
+
 export interface KuchenKonfig {
   version: 1;
   /** id des Themas, aus dem diese Konfiguration entstanden ist (nur zur Anzeige) */
@@ -167,6 +179,7 @@ export interface KuchenKonfig {
   schrift: SchriftKonfig[];
   aufleger: AuflegerKonfig;
   platte: PlatteKonfig;
+  bestellung: BestellKonfig;
   /** Startwert für alle Zufallsverteilungen (Tropfen, Streusel …) – gleicher Wert = gleiches Bild */
   seed: number;
 }

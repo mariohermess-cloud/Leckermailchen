@@ -18,6 +18,8 @@ export interface PruefPunkt {
   material: number;
   /** zusätzliche Arbeitszeit in Minuten */
   minuten: number;
+  /** Zuschläge netto (Eilauftrag, Lieferung, Aufbau) */
+  zuschlag: number;
   /** Änderung des Verkaufspreises (ungerundet, brutto) */
   preis: number;
   /** Begründung, warum die Option bewusst nichts kostet (z. B. Schriftart, Position) */
@@ -148,6 +150,22 @@ function faelle(): Fall[] {
   add(P, 'Drip etwas länger', (k) => (k.etagen[0].drip.laenge = 0.6), drip);
   add(P, 'Bordüre auf 1 cm größerer Torte', (k) => (k.etagen[0].durchmesser += 1), (k) => (k.etagen[0].borduereUnten = { typ: 'tupfen', farbe: WEISS }));
 
+  // Termin & Lieferung
+  const T = 'Termin & Lieferung';
+  const inTagen = (n: number) => {
+    const d = new Date(Date.now() + n * 86400000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const stufen = [...aktuelleDaten.einstellungen.eilStufen].sort((x, y) => x.tage - y.tage);
+  const fern = (k: KuchenKonfig) => (k.bestellung.termin = inTagen(30));
+  for (const s of stufen) add(T, `Eilauftrag: Termin in ${s.tage} Tagen (+${s.prozent} %)`, (k) => (k.bestellung.termin = inTagen(s.tage)), fern);
+  add(T, 'Termin in 30 Tagen (kein Eilzuschlag)', fern, undefined, 'normaler Vorlauf');
+  add(T, 'Lieferung 10 km statt Abholung', (k) => ((k.bestellung.lieferung = true), (k.bestellung.km = 10)));
+  const liefern = (k: KuchenKonfig) => ((k.bestellung.lieferung = true), (k.bestellung.km = 10));
+  add(T, 'Lieferung 11 statt 10 km', (k) => (k.bestellung.km = 11), liefern);
+  add(T, 'Aufbau vor Ort', (k) => (k.bestellung.aufbau = true), liefern);
+  add(T, 'Eilzuschlag wächst mit dem Tortenpreis', (k) => (k.etagen[0].durchmesser += 4), (k) => (k.bestellung.termin = inTagen(stufen[0]?.tage ?? 1)));
+
   return f;
 }
 
@@ -173,6 +191,7 @@ export function preisPruefung(original: KostenDaten): PruefPunkt[] {
       bereich: fall.bereich,
       name: fall.name,
       material: b.zutatenSumme - a.zutatenSumme,
+      zuschlag: b.eilzuschlag + b.lieferung + b.aufbau - (a.eilzuschlag + a.lieferung + a.aufbau),
       minuten: b.minuten - a.minuten,
       preis: b.brutto - a.brutto,
       kostenlos: fall.kostenlos,
