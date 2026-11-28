@@ -1,0 +1,14 @@
+name = "leckermailchen"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Adresse(n) der Website, kommagetrennt
+ERLAUBTE_ORIGIN = "https://mariohermess-cloud.github.io"
+WUNSCH_LIMIT = "15"
+
+# id nach „npx wrangler kv namespace create STATISTIK“ hier eintragen
+[[kv_namespaces]]
+binding = "STATISTIK"
+id = "HIER_KV_ID_EINTRAGEN"

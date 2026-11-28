@@ -110,6 +110,15 @@ Der Konfigurator zeigt einen Hinweis zu Spuren von Allergenen.
   - „Foto speichern“ sichert ein Bild.
   - Die App erklärt, warum die echte AR fehlt und wie man sie bekommt. Code: `src/render/kameraAnsicht.ts`.
 
+## Wunsch-Assistent (KI) & Trend-Statistik
+
+- **Wunsch-Assistent** (oben in „Vorlagen“): Der Kunde beschreibt seine Torte in eigenen Worten.
+  - **Mit Server** schlägt Claude die komplette Torte vor, auch anhand eines Inspirationsfotos. Code: `server/`, `src/ki/wunsch.ts`.
+  - **Ohne Server** erkennt ein Stichwort-Assistent Thema, Farbe, Alter, Name, Gästezahl, Motive und Allergien.
+  - Fragt ein Kunde nach geschützten Figuren, weist der Assistent darauf hin und schlägt ein eigenes Design vor.
+- **Trend-Statistik** (Verwaltung → „Trend-Statistik“): anonyme Zähler aller Besucher über den Server, z. B. Vorlagen, Motive, Deko, Formen, Anfragen, Teilen und AR. Dazu eine Statistik der Bestellungen, die in der Verwaltung per Link geladen wurden. Code: `src/ki/statistik.ts`.
+- **Server einrichten**: siehe [`server/README.md`](server/README.md). Nötig sind ein kostenloses Cloudflare-Konto und ein Anthropic-API-Schlüssel.
+
 ## Preisprüfung
 
 Die Verwaltung hat den Tab **Preisprüfung**. Dort wird jede Einstellung des Konfigurators einzeln an einer Grundtorte ausprobiert, insgesamt über 90 Fälle.

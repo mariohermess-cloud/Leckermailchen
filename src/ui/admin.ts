@@ -3,6 +3,8 @@ import { berechne, euro, rezeptKosten } from '../kosten/rechner';
 import { kosten } from '../kosten/speicher';
 import { preisPruefung } from '../kosten/pruefung';
 import { ausLink } from '../modell/link';
+import { bestellungenLesen, bestellungMerken, serverStatistik } from '../ki/statistik';
+import { motivGalerie } from '../archiv/motivgalerie';
 import type { KatalogMotiv, Arbeitszeit, Bezug, Einheit, Einstellungen, Rezept, RezeptArt, Zuordnung, Zutat } from '../kosten/typen';
 import type { KuchenKonfig } from '../modell/typen';
 import { bildEinlesen } from './bild';
@@ -13,7 +15,7 @@ import { h, knopf } from './elemente';
  * Konfigurator-Elementen, Kalkulationsgrundlagen und eine Testrechnung der aktuellen Torte.
  */
 
-type Tab = 'katalog' | 'zutaten' | 'rezepte' | 'zuordnung' | 'kalkulation' | 'test' | 'pruefung' | 'daten';
+type Tab = 'katalog' | 'zutaten' | 'rezepte' | 'zuordnung' | 'kalkulation' | 'test' | 'pruefung' | 'statistik' | 'daten';
 
 const TABS: Array<{ id: Tab; name: string }> = [
   { id: 'katalog', name: 'Motivkatalog' },
@@ -23,6 +25,7 @@ const TABS: Array<{ id: Tab; name: string }> = [
   { id: 'kalkulation', name: 'Kalkulation' },
   { id: 'test', name: 'Testrechnung' },
   { id: 'pruefung', name: 'Preisprüfung' },
+  { id: 'statistik', name: 'Trend-Statistik' },
   { id: 'daten', name: 'Daten & Veröffentlichen' },
 ];
 
@@ -139,6 +142,7 @@ export class AdminSeite {
       kalkulation: () => this.kalkulation(),
       test: () => this.test(),
       pruefung: () => this.pruefung(),
+      statistik: () => this.statistik(),
       daten: () => this.datenTab(),
     }[this.tab]();
     this.host.replaceChildren(
@@ -504,7 +508,7 @@ export class AdminSeite {
 
   private kalkulation(): Node[] {
     const e = this.d.einstellungen;
-    const feld = (name: string, key: keyof Omit<Einstellungen, 'minuten' | 'preisAnzeigen' | 'anfrageEmail' | 'formMinuten' | 'ueberzugMinuten' | 'eilStufen' | 'allergieOptionen'>, einheit: string) =>
+    const feld = (name: string, key: keyof Omit<Einstellungen, 'minuten' | 'preisAnzeigen' | 'anfrageEmail' | 'formMinuten' | 'ueberzugMinuten' | 'eilStufen' | 'allergieOptionen' | 'serverUrl'>, einheit: string) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e[key], (w) => ((e[key] = w), this.speichern())), ` ${einheit}`));
     const minute = (name: string, key: keyof Arbeitszeit) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e.minuten[key], (w) => ((e.minuten[key] = w), this.speichern())), ' min'));
@@ -533,6 +537,12 @@ export class AdminSeite {
             { class: 'zuordnung-zeile' },
             h('span', {}, 'E-Mail für Wunschanfragen (leer = aus)'),
             textEingabe(e.anfrageEmail, (w) => ((e.anfrageEmail = w.trim()), this.speichern()), { type: 'email', placeholder: 'bestellung@…' }),
+          ),
+          h(
+            'label',
+            { class: 'zuordnung-zeile' },
+            h('span', {}, 'Server-Adresse für KI-Wunschtorte & Statistik (leer = ohne)'),
+            textEingabe(e.serverUrl, (w) => ((e.serverUrl = w.trim()), this.speichern()), { type: 'url', placeholder: 'https://leckermailchen.….workers.dev' }),
           ),
         ),
         h(
@@ -638,6 +648,121 @@ export class AdminSeite {
     ];
   }
 
+  /* ---------- Trend-Statistik ---------- */
+
+  private statistikMonat = 'alle';
+
+  private statistik(): Node[] {
+    const namen = (art: string, id: string): string => {
+      const such = <T extends { id: string; name: string }>(liste: readonly T[]) => liste.find((x) => x.id === id)?.name;
+      const kennung = {
+        vorlage: () => (id === 'eigene' ? 'Eigene Torte' : such(archiv.themen)),
+        anfrage: () => (id === 'eigene' ? 'Eigene Torte' : such(archiv.themen)),
+        galerie: () => such(motivGalerie),
+        katalog: () => such(this.d.katalog),
+        symbol: () => such(archiv.symbole),
+        topper: () => such(archiv.topper),
+        form: () => such(archiv.formen),
+        ueberzug: () => such(archiv.ueberzuege),
+        allergie: () => such(this.d.einstellungen.allergieOptionen),
+      } as Record<string, () => string | undefined>;
+      return kennung[art]?.() ?? id;
+    };
+    const TITEL: Record<string, string> = {
+      anfrage: 'Anfragen nach Vorlage',
+      vorlage: 'Angeschaute Vorlagen',
+      galerie: 'Galerie-Motive',
+      katalog: 'Katalog-Motive',
+      symbol: 'Motive (Symbole)',
+      topper: 'Deko',
+      form: 'Formen',
+      ueberzug: 'Überzüge',
+      allergie: 'Allergien & Ernährung',
+      teilen: 'Geteilte Links',
+      ar: 'AR/Kamera-Ansicht geöffnet',
+      wunsch: 'Wunsch-Assistent genutzt',
+    };
+    const tabellen = (zeilen: Array<{ monat: string; art: string; id: string; anzahl: number }>) => {
+      const monate = [...new Set(zeilen.map((z) => z.monat))].sort().reverse();
+      const wahl = h('select', {}, h('option', { value: 'alle' }, 'Alle Monate'), ...monate.map((m) => h('option', { value: m }, m)));
+      wahl.value = monate.includes(this.statistikMonat) ? this.statistikMonat : 'alle';
+      const raster = h('div', { class: 'zuordnung-raster' });
+      const zeichne = () => {
+        this.statistikMonat = wahl.value;
+        const gefiltert = zeilen.filter((z) => wahl.value === 'alle' || z.monat === wahl.value);
+        const arten = new Map<string, Map<string, number>>();
+        for (const z of gefiltert) {
+          const m = arten.get(z.art) ?? new Map<string, number>();
+          m.set(z.id, (m.get(z.id) ?? 0) + z.anzahl);
+          arten.set(z.art, m);
+        }
+        raster.replaceChildren(
+          ...[...arten]
+            .sort(([a], [b]) => Object.keys(TITEL).indexOf(a) - Object.keys(TITEL).indexOf(b))
+            .map(([art, m]) => {
+              const liste = [...m].sort((a, b) => b[1] - a[1]).slice(0, 10);
+              const max = Math.max(1, ...liste.map(([, n]) => n));
+              return h(
+                'fieldset',
+                { class: 'zuordnung' },
+                h('legend', {}, TITEL[art] ?? art),
+                ...liste.map(([id, n]) =>
+                  h('div', { class: 'stat-zeile' }, h('span', {}, namen(art, id)), h('span', { class: 'stat-balken', style: `--anteil:${(n / max) * 100}%` }), h('strong', {}, String(n))),
+                ),
+              );
+            }),
+        );
+        if (!arten.size) raster.append(h('p', { class: 'admin-hilfe' }, 'Noch keine Daten.'));
+      };
+      wahl.addEventListener('change', zeichne);
+      zeichne();
+      return [h('div', { class: 'admin-leiste' }, wahl), raster];
+    };
+
+    // Server: alle Besucher
+    const server = h('div', { class: 'admin-karte' }, h('h2', {}, 'Alle Besucher (Server)'));
+    if (!this.d.einstellungen.serverUrl) {
+      server.append(h('p', { class: 'admin-hilfe' }, 'Noch kein Server eingerichtet (Kalkulation → Server-Adresse). Anleitung: server/README.md im Repository.'));
+    } else {
+      let schluessel = '';
+      try {
+        schluessel = localStorage.getItem('leckermailchen.adminSchluessel') ?? '';
+      } catch {
+        /* ignorieren */
+      }
+      const feld = h('input', { type: 'password', placeholder: 'Admin-Schlüssel', value: schluessel, class: 'admin-suche', autocomplete: 'off' });
+      const inhalt = h('div', { class: 'stat-inhalt' });
+      const laden = knopf('Statistik laden', () => {
+        try {
+          localStorage.setItem('leckermailchen.adminSchluessel', feld.value);
+        } catch {
+          /* ignorieren */
+        }
+        inhalt.replaceChildren(h('p', { class: 'admin-hilfe' }, 'Lädt …'));
+        void serverStatistik(feld.value)
+          .then((zeilen) => inhalt.replaceChildren(...tabellen(zeilen)))
+          .catch((e: Error) => inhalt.replaceChildren(h('div', { class: 'admin-warnung' }, e.message)));
+      }, 'haupt');
+      server.append(h('p', { class: 'admin-hilfe' }, 'Anonyme Zähler: welche Vorlagen, Motive und Deko Besucher wählen und was angefragt wird – ohne personenbezogene Daten.'), h('div', { class: 'admin-leiste' }, feld, laden), inhalt);
+    }
+
+    // Bestellungen, die hier per Link geladen wurden
+    const bestellungen = bestellungenLesen();
+    const zeilen = bestellungen.flatMap((b) => [
+      { monat: b.monat, art: 'anfrage', id: b.thema, anzahl: 1 },
+      { monat: b.monat, art: 'form', id: b.form, anzahl: 1 },
+      ...b.merkmale.filter((m) => !m.startsWith('#')).map((m) => ({ monat: b.monat, art: m.split(':')[0], id: m.split(':')[1], anzahl: 1 })),
+    ]);
+    const lokal = h(
+      'div',
+      { class: 'admin-karte' },
+      h('h2', {}, `Geladene Bestellungen (${bestellungen.length})`),
+      h('p', { class: 'admin-hilfe' }, 'Jede Bestellung, die du unter Testrechnung per Link lädst, wird hier mitgezählt (nur in diesem Browser).'),
+      ...tabellen(zeilen),
+    );
+    return [server, lokal];
+  }
+
   /* ---------- Preisprüfung ---------- */
 
   private pruefung(): Node[] {
@@ -696,6 +821,7 @@ export class AdminSeite {
       void ausLink(wert.slice(i)).then((k) => {
         if (!k) return alert('Der Link konnte nicht gelesen werden.');
         this.torteSetzen(k);
+        bestellungMerken(k, wert);
         this.render();
       });
     });

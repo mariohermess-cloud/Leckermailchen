@@ -8,6 +8,7 @@ import { kosten } from './kosten/speicher';
 import { AdminSeite } from './ui/admin';
 import { Panel } from './ui/panel';
 import { arStarten, teilenDialog } from './ui/teilen';
+import { zaehle } from './ki/statistik';
 import { ausLink, teilenLink } from './modell/link';
 import { Store } from './ui/store';
 
@@ -18,8 +19,8 @@ stage.show(store.konfig);
 
 const panel = new Panel(document.getElementById('panel')!, store, {
   ansichtZuruecksetzen: () => stage.resetView(),
-  ar: () => void arStarten(stage, store.konfig),
-  teilen: () => void teilenDialog(store.konfig),
+  ar: () => (zaehle('ar', store.konfig.thema ?? 'eigene'), void arStarten(stage, store.konfig)),
+  teilen: () => (zaehle('teilen', store.konfig.thema ?? 'eigene'), void teilenDialog(store.konfig)),
   bildSpeichern: () => {
     const link = document.createElement('a');
     link.href = stage.snapshot();
