@@ -85,6 +85,7 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten, heute = new Date()
   const verwende = (rezeptId: string | undefined, mass: Partial<Mass>, gruppe: string, text: string, arbeit = 0) => {
     let kosten = 0;
     let name = '';
+    const positionen: NonNullable<Posten['positionen']> = [];
     const rezept = rezeptId ? daten.rezepte.find((x) => x.id === rezeptId) : undefined;
     if (rezeptId && !rezept) hinweise.push(`Rezept „${rezeptId}“ fehlt (${text})`);
     if (rezept) {
@@ -97,6 +98,7 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten, heute = new Date()
           continue;
         }
         const menge = p.menge * Math.max(0, f);
+        positionen.push({ name: zutat.name, menge, einheit: zutat.einheit });
         const preis = zutat.packung > 0 ? (menge * zutat.preis) / zutat.packung : 0;
         kosten += preis;
         const v = verbrauch.get(zutat.id) ?? { zutat, menge: 0, kosten: 0 };
@@ -107,7 +109,7 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten, heute = new Date()
     }
     if (kosten === 0 && arbeit === 0) return;
     minuten += arbeit;
-    posten.push({ gruppe, text: name && name !== text ? `${text}: ${name}` : text, kosten, minuten: arbeit });
+    posten.push({ gruppe, text: name && name !== text ? `${text}: ${name}` : text, kosten, minuten: arbeit, rezept: name || undefined, positionen });
   };
   /** reine Arbeitszeit ohne Material */
   const arbeitszeit = (gruppe: string, text: string, arbeit: number) => {

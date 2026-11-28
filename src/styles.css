@@ -170,3 +170,14 @@ textarea, input[type='date'], input[type='email'] { font: inherit; padding: 8px 
 .allergie-zeile .zahlfeld { width: 64px; }
 .eil-zeile { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; align-items: center; font-size: 14px; }
 .eil-zeile .zahlfeld { width: 60px; }
+
+/* ---------- Dialog, Teilen, AR ---------- */
+.dialog-huelle { position: fixed; inset: 0; z-index: 50; background: rgba(30, 22, 20, 0.45); display: grid; place-items: center; padding: 16px; }
+.dialog { background: #fff; border-radius: 14px; padding: 18px 20px; max-width: 460px; width: 100%; display: grid; gap: 12px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
+.dialog h2 { margin: 0; font-size: 18px; }
+.dialog p { margin: 0; }
+.link-block { display: grid; gap: 8px; }
+.link-feld { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--rand); border-radius: 8px; width: 100%; }
+.ar-overlay { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 16px; }
+.ar-overlay p { pointer-events: none; margin: 0; background: rgba(0, 0, 0, 0.55); color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 15px; }
+.ar-overlay button { pointer-events: auto; align-self: center; font: inherit; font-size: 16px; padding: 10px 22px; border-radius: 22px; border: 0; background: #fff; color: #2b2523; }

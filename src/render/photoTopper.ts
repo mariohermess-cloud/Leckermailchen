@@ -73,9 +73,8 @@ export function buildSideBand(cfg: AuflegerKonfig, motiv: AuflegerMotiv, surface
   if (!cfg.aktiv || cfg.band <= 0) return null;
   const loaded = printTexture(cfg, motiv, onReady);
   const o = surface.outline;
-  const height = Math.max(0.5, surface.sideHeight * Math.min(1, cfg.band) - 0.05);
+  const { hoehe: height, wiederholungen: repeats } = bandMasse(cfg, surface, loaded.aspect);
   const y0 = surface.y0 + 0.05;
-  const repeats = Math.max(1, Math.round(o.length / (height * loaded.aspect)));
   const off = 0.03;
   const position: number[] = [];
   const normal: number[] = [];
@@ -145,18 +144,8 @@ function printOutline(form: AuflegerKonfig['form'], halfW: number, halfD: number
   return pts;
 }
 
-export function buildPhotoTopper(
-  cfg: AuflegerKonfig,
-  motiv: AuflegerMotiv,
-  top: TopArea,
-  fillet: number,
-  onReady: () => void,
-): THREE.Group | null {
-  if (!cfg.aktiv || cfg.form === 'ohne') return null;
-  const group = new THREE.Group();
-  const loaded = printTexture(cfg, motiv, onReady);
-
-  const area = top.outline;
+/** Shape of the top print on the cake (cm, cake coordinates); shared by the 3D view and the print file. */
+export function druckForm(cfg: AuflegerKonfig, area: Outline, fillet: number, bildAspect: number): { outline: Outline; centre: { x: number; z: number }; w: number; d: number } {
   const halfW = (area.maxX - area.minX) / 2;
   const halfD = (area.maxZ - area.minZ) / 2;
 
@@ -176,7 +165,7 @@ export function buildPhotoTopper(
       w = d = Math.max(1, Math.min(halfW, halfD) - margin) * cfg.groesse;
     } else {
       // largest rectangle with the picture's proportions whose corners stay on the cake
-      const aspect = Math.min(1.8, Math.max(0.6, loaded.aspect));
+      const aspect = Math.min(1.8, Math.max(0.6, bildAspect));
       const usable = insetOutline(area, margin);
       const cx = (usable.minX + usable.maxX) / 2;
       const cz = (usable.minZ + usable.maxZ) / 2;
@@ -199,6 +188,29 @@ export function buildPhotoTopper(
       160,
     );
   }
+
+  return { outline, centre, w, d };
+}
+
+/** Height of the side band on a tier and how often the picture repeats around it. */
+export function bandMasse(cfg: AuflegerKonfig, surface: TierSurface, bildAspect: number): { hoehe: number; laenge: number; wiederholungen: number } {
+  const hoehe = Math.max(0.5, surface.sideHeight * Math.min(1, cfg.band) - 0.05);
+  const laenge = surface.outline.length;
+  return { hoehe, laenge, wiederholungen: Math.max(1, Math.round(laenge / (hoehe * bildAspect))) };
+}
+
+export function buildPhotoTopper(
+  cfg: AuflegerKonfig,
+  motiv: AuflegerMotiv,
+  top: TopArea,
+  fillet: number,
+  onReady: () => void,
+): THREE.Group | null {
+  if (!cfg.aktiv || cfg.form === 'ohne') return null;
+  const group = new THREE.Group();
+  const loaded = printTexture(cfg, motiv, onReady);
+
+  const { outline, centre, w, d } = druckForm(cfg, top.outline, fillet, loaded.aspect);
 
   // flat sheet with the picture; uv covers the bounding box, the image is fitted "cover"
   const ring: THREE.Vector2[] = [];
