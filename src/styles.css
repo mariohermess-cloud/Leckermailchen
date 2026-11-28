@@ -155,3 +155,8 @@ textarea, input[type='date'], input[type='email'] { font: inherit; padding: 8px 
 .motiv-filter button { font: inherit; font-size: 12px; white-space: nowrap; padding: 4px 10px; border-radius: 14px; border: 1px solid var(--rand); background: var(--flaeche); cursor: pointer; color: var(--text); }
 .motiv-filter button.aktiv { background: var(--akzent); border-color: var(--akzent); color: #fff; }
 .motivwahl { max-height: 420px; overflow-y: auto; padding-right: 2px; }
+
+/* ---------- Klick auf die Torte ---------- */
+.tipp { position: absolute; z-index: 3; pointer-events: none; background: rgba(43, 37, 35, 0.88); color: #fff; font-size: 12.5px; padding: 4px 9px; border-radius: 7px; white-space: nowrap; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
+@keyframes angesprungen { 0%, 60% { outline-color: var(--akzent); } 100% { outline-color: transparent; } }
+.angesprungen { outline: 3px solid transparent; outline-offset: 5px; border-radius: 6px; animation: angesprungen 2s ease-out; }

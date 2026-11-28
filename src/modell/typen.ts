@@ -279,3 +279,14 @@ export interface ThemaEintrag extends ArchivEintrag {
   beschreibung: string;
   konfig: KuchenKonfig;
 }
+
+/** Abschnitt im Bedienfeld, zu dem ein Klick auf die 3D-Vorschau springt. */
+export interface BedienZiel {
+  abschnitt: 'form' | 'ueberzug' | 'rand' | 'schrift' | 'aufleger' | 'motive' | 'deko' | 'platte';
+  /** Etage, die im Bedienfeld ausgewählt wird */
+  etage?: number;
+  /** data-anker des Bedienelements (uid einer Karte oder z. B. 'drip') */
+  anker?: string;
+  /** Beschriftung beim Darüberfahren */
+  text: string;
+}

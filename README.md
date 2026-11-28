@@ -65,6 +65,12 @@ Code: `src/kosten/` (Modell, Beispieldaten, Rechner, Speicher), `src/ui/admin.ts
 - Das Motiv lässt sich oben platzieren (rund, rechteckig, ganze Oberseite oder oben frei) und zusätzlich als **Seitenband** rund um alle Etagen (Höhe einstellbar).
   Die Kosten des Seitenbands rechnet die App nach der Anzahl der Esspapier-Bögen.
 
+## Klick auf die Torte
+
+Ein Klick auf einen Teil der 3D-Vorschau öffnet die passende Einstellung im Bedienfeld und hebt sie kurz hervor.
+Das gilt für Etage, Bordüre, Drip, Schrift, Motiv, Deko, Streusel, Druck, Seitenband und Platte. Bei mehreren Etagen wird die richtige Etage gewählt.
+Mit der Maus zeigt ein Hinweis beim Darüberfahren, was sich dort einstellen lässt.
+
 ## Noch offen
 
 - Modellierte 3D-Figuren (Traktor, Dinos, Einhorn …) gibt es bisher nur als flache Motive.

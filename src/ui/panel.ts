@@ -8,6 +8,7 @@ import {
   neuesSymbol,
 } from '../modell/konfig';
 import type {
+  BedienZiel,
   AuflegerKonfig,
   AuflegerMotiv,
   BorduereKonfig,
@@ -70,7 +71,7 @@ export class Panel {
   render(): void {
     const scroll = this.host.scrollTop;
     this.host.replaceChildren(
-      h('header', { class: 'kopf' }, h('h1', {}, 'Wunschtorte gestalten'), h('p', {}, 'Vorlage wählen und nach Belieben anpassen.')),
+      h('header', { class: 'kopf' }, h('h1', {}, 'Wunschtorte gestalten'), h('p', {}, 'Vorlage wählen und anpassen. Tipp: Klick auf einen Teil der Torte öffnet die passende Einstellung.')),
       this.abschnitt('themen', 'Vorlagen', this.themen()),
       this.abschnitt('form', 'Form & Größe', this.form()),
       this.abschnitt('ueberzug', 'Teig, Füllung & Überzug', this.ueberzug()),
@@ -87,10 +88,24 @@ export class Panel {
     this.host.scrollTop = scroll;
   }
 
+  /** Öffnet den Abschnitt zu einem angeklickten Teil der Torte und hebt das Bedienelement hervor. */
+  springeZu(z: BedienZiel): void {
+    if (z.etage !== undefined) this.store.aktiveEtage = Math.min(z.etage, this.k.etagen.length - 1);
+    this.offen.add(z.abschnitt);
+    this.render();
+    const sektion = this.host.querySelector<HTMLElement>(`[data-abschnitt="${z.abschnitt}"]`);
+    if (!sektion) return;
+    const ziel = (z.anker ? sektion.querySelector<HTMLElement>(`[data-anker="${CSS.escape(z.anker)}"]`) : null) ?? sektion;
+    ziel.scrollIntoView({ block: z.anker ? 'center' : 'start', behavior: 'smooth' });
+    ziel.classList.remove('angesprungen');
+    void ziel.offsetWidth;
+    ziel.classList.add('angesprungen');
+  }
+
   private abschnitt(id: string, titel: string, inhalt: Node[], anzahl = 0): HTMLElement {
     const details = h(
       'details',
-      { class: 'abschnitt', open: this.offen.has(id) },
+      { class: 'abschnitt', open: this.offen.has(id), 'data-abschnitt': id },
       h('summary', {}, h('span', {}, titel), anzahl > 0 ? h('span', { class: 'zahl' }, String(anzahl)) : null),
       h('div', { class: 'abschnitt-inhalt' }, ...inhalt),
     );
@@ -268,6 +283,7 @@ export class Panel {
     const teile: Node[] = [
       auswahl(titel, b.typ, archiv.bordueren, (id) => this.umbau((k) => (lies(k.etagen[i]).typ = id))),
     ];
+    (teile[0] as HTMLElement).dataset.anker = titel === 'Bordüre unten' ? 'borduereUnten' : 'borduereOben';
     if (b.typ !== 'keine') teile.push(farbwahl(`Farbe (${titel})`, b.farbe, (hex) => this.setze((k) => (lies(k.etagen[i]).farbe = hex))));
     return teile;
   }
@@ -280,7 +296,7 @@ export class Panel {
       ...this.borduere('Bordüre unten', (e) => e.borduereUnten),
       ...this.borduere('Bordüre oben', (e) => e.borduereOben),
       h('hr', {}),
-      schalter('Drip (Tropfglasur)', drip.aktiv, (an) => this.umbau((k) => (k.etagen[i].drip.aktiv = an))),
+      anker(schalter('Drip (Tropfglasur)', drip.aktiv, (an) => this.umbau((k) => (k.etagen[i].drip.aktiv = an))), 'drip'),
     ];
     if (drip.aktiv) {
       teile.push(
@@ -294,10 +310,10 @@ export class Panel {
 
   /* ---------- Schrift, Namen & Zahlen ---------- */
 
-  private karte(titel: string, inhalt: Node[], entfernen: () => void): HTMLElement {
+  private karte(titel: string, inhalt: Node[], entfernen: () => void, anker?: string): HTMLElement {
     return h(
       'div',
-      { class: 'karte' },
+      { class: 'karte', 'data-anker': anker },
       h('div', { class: 'karte-kopf' }, h('strong', {}, titel), knopf('Entfernen', entfernen, 'klein')),
       ...inhalt,
     );
@@ -350,7 +366,7 @@ export class Panel {
     if (s.ort !== 'stehend' && !(s.ort === 'oben' && s.schild !== 'kein')) {
       teile.push(regler('Bogen', s.bogen, { min: -1, max: 1, schritt: 0.05, format: prozent }, (w) => this.setze((k) => (lies(k).bogen = w))));
     }
-    return this.karte(s.text.trim() || 'Schriftzug', teile, () => this.umbau((k) => k.schrift.splice(index, 1)));
+    return this.karte(s.text.trim() || 'Schriftzug', teile, () => this.umbau((k) => k.schrift.splice(index, 1)), s.uid);
   }
 
   private schrift(): Node[] {
@@ -419,9 +435,9 @@ export class Panel {
       ),
     );
     teile.push(
-      regler('Seitenband rund um die Torte', a.band, { min: 0, max: 1, schritt: 0.05, format: (w) => (w === 0 ? 'aus' : `${Math.round(w * 100)} % der Höhe`) }, (w) =>
+      anker(regler('Seitenband rund um die Torte', a.band, { min: 0, max: 1, schritt: 0.05, format: (w) => (w === 0 ? 'aus' : `${Math.round(w * 100)} % der Höhe`) }, (w) =>
         this.setze((k) => (lies(k).band = w)),
-      ),
+      ), 'band'),
     );
     if (a.form !== 'ganz' && a.form !== 'ohne') {
       teile.push(
@@ -483,7 +499,7 @@ export class Panel {
       );
     }
     teile.push(regler('Drehung', s.drehung, { min: -180, max: 180, schritt: 5, einheit: '°' }, (w) => this.setze((k) => (lies(k).drehung = w))));
-    return this.karte(eintrag.name, teile, () => this.umbau((k) => k.symbole.splice(index, 1)));
+    return this.karte(eintrag.name, teile, () => this.umbau((k) => k.symbole.splice(index, 1)), s.uid);
   }
 
   private motive(): Node[] {
@@ -515,7 +531,7 @@ export class Panel {
       regler('Anzahl', t.anzahl, { ...GRENZEN.topperAnzahl, schritt: 1 }, (w) => this.setze((k) => (lies(k).anzahl = w))),
     ];
     if (eintrag.faerbbar) teile.push(farbwahl('Farbe', t.farbe, (hex) => this.setze((k) => (lies(k).farbe = hex))));
-    return this.karte(eintrag.name, teile, () => this.umbau((k) => k.topper.splice(index, 1)));
+    return this.karte(eintrag.name, teile, () => this.umbau((k) => k.topper.splice(index, 1)), t.uid);
   }
 
   private deko(): Node[] {
@@ -531,7 +547,7 @@ export class Panel {
       ...this.k.topper.map((t, i) => this.topperKarte(t, i)),
       h('div', { class: 'knopfreihe' }, knopf('+ Deko hinzufügen', () => this.umbau((k) => k.topper.push(neuerTopper())))),
       h('hr', {}),
-      auswahl('Streusel & Rand', s.typ, archiv.streusel, (id) => this.umbau((k) => (k.streusel.typ = id))),
+      anker(auswahl('Streusel & Rand', s.typ, archiv.streusel, (id) => this.umbau((k) => (k.streusel.typ = id))), 'streusel'),
     ];
     if (s.typ !== 'keine') {
       teile.push(
@@ -613,4 +629,9 @@ function motivVorschau(m: AuflegerMotiv): string {
     vorschauen.set(m.id, url);
   }
   return url;
+}
+
+function anker<T extends HTMLElement>(el: T, name: string): T {
+  el.dataset.anker = name;
+  return el;
 }
