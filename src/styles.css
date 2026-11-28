@@ -181,3 +181,16 @@ textarea, input[type='date'], input[type='email'] { font: inherit; padding: 8px 
 .ar-overlay { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 16px; }
 .ar-overlay p { pointer-events: none; margin: 0; background: rgba(0, 0, 0, 0.55); color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 15px; }
 .ar-overlay button { pointer-events: auto; align-self: center; font: inherit; font-size: 16px; padding: 10px 22px; border-radius: 22px; border: 0; background: #fff; color: #2b2523; }
+.gaeste { gap: 8px; }
+.gaeste-reihe { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px; }
+.gaeste-reihe .knopf { grid-column: 1 / -1; }
+.gaeste-zahl { font: inherit; padding: 8px 10px; border: 1px solid var(--rand); border-radius: 8px; width: 100%; }
+.qr { width: 200px; max-width: 70%; margin: 0 auto; }
+.qr svg { width: 100%; height: auto; display: block; }
+.kamera-ansicht { position: fixed; inset: 0; z-index: 70; background: #000; overflow: hidden; }
+.kamera-ansicht video, .kamera-ansicht canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kamera-ansicht video { object-fit: cover; }
+.kamera-hinweis { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; margin: 0; background: rgba(0, 0, 0, 0.55); color: #fff; padding: 9px 12px; border-radius: 10px; font-size: 14px; pointer-events: none; }
+.kamera-leiste { position: absolute; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 12px; }
+.kamera-leiste button { font: inherit; font-size: 16px; padding: 11px 20px; border-radius: 24px; border: 0; background: #fff; color: #2b2523; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
+.kamera-leiste button:first-child { background: var(--akzent); color: #fff; }

@@ -99,6 +99,17 @@ Der Konfigurator zeigt einen Hinweis zu Spuren von Allergenen.
 
   Code: `src/render/ar.ts`. Für die AR-Ansicht werden die Materialien vereinfacht: Farbe, Glanz und Bildtexturen bleiben, Relief-Texturen entfallen.
 
+## Gästerechner, QR-Code & Kamera-Ansicht
+
+- **Gästerechner** (oben in „Form & Größe“): Der Kunde gibt die Zahl der Gäste ein und wählt normale oder kleine Stücke (Buffet, 30 % kleiner). „Größe vorschlagen“ setzt dann Etagenzahl und Durchmesser.
+  Ein Hinweis zeigt immer, für wie viele Stücke die aktuelle Torte reicht. Code: `src/modell/gaeste.ts`.
+- **QR-Code** im Teilen- und AR-Dialog (Bibliothek `qrcode-generator`): Torte am Computer gestalten, Code mit dem Handy scannen.
+- **Kamera-Ansicht** als Ersatz, wenn das Handy keine echte AR kann, z. B. Chrome auf dem iPhone, App-Browser oder Android ohne ARCore:
+  - Kamerabild mit der Torte darüber, ohne Raumerkennung.
+  - 1 Finger verschiebt, 2 Finger vergrößern und drehen.
+  - „Foto speichern“ sichert ein Bild.
+  - Die App erklärt, warum die echte AR fehlt und wie man sie bekommt. Code: `src/render/kameraAnsicht.ts`.
+
 ## Preisprüfung
 
 Die Verwaltung hat den Tab **Preisprüfung**. Dort wird jede Einstellung des Konfigurators einzeln an einer Grundtorte ausprobiert, insgesamt über 90 Fälle.

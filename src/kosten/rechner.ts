@@ -33,6 +33,16 @@ function referenzMass(rezept: Rezept): Mass {
   return { volumen: Math.PI * r * r * h, flaeche: Math.PI * r * r + 2 * Math.PI * r * h, umfang: 2 * Math.PI * r, stueck: 1 };
 }
 
+/** Fläche einer Form mit „Radius“ 1 (cm² je cm²), z. B. π für rund. */
+export function formFlaeche(formId: string): number {
+  return einheitsMass(formId).flaeche;
+}
+
+/** cm² Oberseite je Portion; kleine Portionen (Buffet/Dessert) sind 30 % kleiner. */
+export function flaecheJePortion(normal: number, portion: 'normal' | 'klein'): number {
+  return Math.max(1, normal * (portion === 'klein' ? 0.7 : 1));
+}
+
 /** Mengenfaktor eines Rezepts für das gegebene Maß. */
 export function faktor(rezept: Rezept, mass: Partial<Mass>): number {
   if (rezept.bezug === 'stueck') return mass.stueck ?? 1;
@@ -321,7 +331,7 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten, heute = new Date()
     aufbau,
     tageBisTermin,
     preis: gerundet,
-    portionen: Math.max(1, Math.round(portionsFlaeche / Math.max(1, e.portionFlaeche))),
+    portionen: Math.max(1, Math.floor(portionsFlaeche / flaecheJePortion(e.portionFlaeche, k.bestellung.portion))),
     hinweise: [...new Set(hinweise)],
   };
 }

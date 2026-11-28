@@ -42,6 +42,7 @@ export function zusammenfassung(k: KuchenKonfig): string {
     z.push(`Allergien & Ernährung: ${namen.join(', ')}`);
   }
   const b = k.bestellung;
+  if (b.gaeste) z.push(`Gäste: ${b.gaeste}${b.portion === 'klein' ? ' (kleine Stücke)' : ''}`);
   z.push(b.lieferung ? `Übergabe: Lieferung, ca. ${b.km} km${b.aufbau ? ', mit Aufbau vor Ort' : ''}` : 'Übergabe: Abholung');
   const kalk = berechne(k, kosten.daten);
   const extras = [kalk.eilProzent ? `${kalk.eilProzent} % Eilzuschlag` : '', kalk.lieferung ? 'Lieferung' : '', kalk.aufbau ? 'Aufbau' : ''].filter(Boolean);

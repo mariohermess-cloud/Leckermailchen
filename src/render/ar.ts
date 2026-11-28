@@ -9,17 +9,34 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
  * Android: WebXR mit Bodenerkennung (Chrome mit ARCore).
  */
 
-export type ArArt = 'quicklook' | 'webxr' | null;
+export type ArArt = 'quicklook' | 'webxr' | 'kamera' | null;
 
-export async function arArt(): Promise<ArArt> {
+export interface ArPruefung {
+  art: ArArt;
+  /** warum echte AR (mit Raumerkennung) nicht verfügbar ist – für den Hinweis an den Kunden */
+  grund: string;
+}
+
+/** Welche Art von AR dieses Gerät kann – und falls keine echte, warum nicht. */
+export async function arPruefen(): Promise<ArPruefung> {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|TikTok|wv\)/.test(ua);
   const a = document.createElement('a');
-  if (a.relList?.supports?.('ar')) return 'quicklook';
+  if (a.relList?.supports?.('ar')) return { art: 'quicklook', grund: '' };
   try {
-    if (navigator.xr && (await navigator.xr.isSessionSupported('immersive-ar'))) return 'webxr';
+    if (navigator.xr && (await navigator.xr.isSessionSupported('immersive-ar'))) return { art: 'webxr', grund: '' };
   } catch {
     /* nicht unterstützt */
   }
-  return null;
+  let grund = '';
+  if (inApp) grund = 'Dieser App-Browser unterstützt keine AR. Öffne den Link im normalen Browser (Safari bzw. Chrome).';
+  else if (ios) grund = 'Echte AR gibt es auf dem iPhone nur in Safari. Tippe auf „Teilen“ → „In Safari öffnen“.';
+  else if (android) grund = 'Für echte AR brauchst du Chrome und die App „Google Play-Dienste für AR“ (ARCore).';
+  const handy = ios || android || navigator.maxTouchPoints > 1;
+  const kamera = handy && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
+  return { art: kamera ? 'kamera' : null, grund };
 }
 
 /** Textur in eine exportierbare Form bringen (Canvas/Bild); Datentexturen werden in ein Canvas kopiert. */
