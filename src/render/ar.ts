@@ -129,6 +129,10 @@ export function exportKopie(torte: THREE.Object3D): THREE.Group {
     }
   });
   wurzel.scale.setScalar(0.01); // cm → m
+  // Der USDZ-Export liest die lokale Matrix, die three.js erst beim Rendern aktualisiert –
+  // ohne das hier ginge der Maßstab verloren und die Torte wäre 100× zu groß (man steht „im Kuchen“).
+  wurzel.updateMatrix();
+  wurzel.updateMatrixWorld(true);
   return wurzel;
 }
 
