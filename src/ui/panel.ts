@@ -92,6 +92,8 @@ export class Panel {
       this.abschnitt('platte', 'Tortenplatte', this.platte()),
       this.abschnitt('lieferung', 'Termin & Lieferung', this.lieferung(), this.k.bestellung.lieferung || this.k.bestellung.termin ? 1 : 0),
       ...(kosten.daten.einstellungen.anfrageEmail.trim() ? [this.abschnitt('anfrage', 'Anfrage senden', this.anfrage())] : []),
+      // ganz unten und zugeklappt: nur für Kunden, die sonst nichts Passendes finden
+      this.abschnitt('wunsch', 'Nichts Passendes gefunden? Torte beschreiben', [this.wunschAssistent()]),
       this.fuss(),
       ...(this.preisLeiste() ?? []),
     );
@@ -146,7 +148,7 @@ export class Panel {
       });
       raster.append(karte);
     }
-    return [this.wunschAssistent(), raster];
+    return [raster];
   }
 
   private wunschText = '';
