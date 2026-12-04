@@ -4,6 +4,7 @@ import type { BedienZiel, KuchenKonfig } from '../modell/typen';
 import { buildBoard } from './board';
 import { buildDrip, DRIP_THICKNESS } from './drip';
 import { buildLettering, loadFont } from './lettering';
+import type { MassDaten } from './masse';
 import { coatingMaterial, dripMaterial } from './materials';
 import { buildMotif, type TopArea } from './motifs';
 import { makeOutline, scaleOutline, type Outline } from './outline';
@@ -21,6 +22,8 @@ export interface CakeBuild {
   height: number;
   /** vertical centre of the cake itself */
   centreY: number;
+  /** Maße der Schriftzüge (nach uid) für die Maßpfeile */
+  masse: Map<string, MassDaten>;
 }
 
 const unitOutlines = new Map<string, Outline>();
@@ -127,11 +130,13 @@ export function buildCake(cfg: KuchenKonfig, requestRebuild: () => void): CakeBu
     group.add(ziel(buildMotif(s, eintrag, surface, top), { abschnitt: 'motive', anker: s.uid, text: `Motiv: ${eintrag.name}` }));
   }
 
+  const masse = new Map<string, MassDaten>();
   for (const s of cfg.schrift) {
     const eintrag = finde(archiv.schriften, s.schrift);
     const surface = surfaces[Math.min(s.etage, surfaces.length - 1)];
     const result = buildLettering(s, eintrag, finde(archiv.schilder, s.schild), surface, top);
     group.add(ziel(result.group, { abschnitt: 'schrift', anker: s.uid, text: `Schrift: „${s.text}“` }));
+    if (result.masse) masse.set(s.uid, result.masse);
     if (!result.ready) loadFont(eintrag).then(requestRebuild, () => undefined);
   }
 
@@ -150,6 +155,7 @@ export function buildCake(cfg: KuchenKonfig, requestRebuild: () => void): CakeBu
     radius: Math.max(board.radius, bottomOutline.radius),
     height: y + 4,
     centreY: board.topY + cakeHeight / 2,
+    masse,
   };
 }
 

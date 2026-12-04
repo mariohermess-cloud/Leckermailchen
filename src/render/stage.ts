@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { BedienZiel, KuchenKonfig } from '../modell/typen';
+import { baueMasse, entsorgeMasse } from './masse';
 import { buildCake, disposeCake, type CakeBuild } from './cakeBuilder';
 
 /**
@@ -27,6 +28,8 @@ export class Stage {
   private readonly pointer = new THREE.Vector2();
   private readonly tipp: HTMLDivElement;
   private hoverQueued: PointerEvent | null = null;
+  private masseUid: string | null = null;
+  private masseGruppe: THREE.Object3D | null = null;
 
   constructor(private readonly host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -122,6 +125,27 @@ export class Stage {
     this.rebuildQueued = true;
   }
 
+  /** Blendet Maßpfeile für den Schriftzug mit dieser uid ein (null = ausblenden). */
+  zeigeMasse(uid: string | null): void {
+    if (uid === this.masseUid) return;
+    this.masseUid = uid;
+    this.aktualisiereMasse();
+  }
+
+  private aktualisiereMasse(): void {
+    if (this.masseGruppe) {
+      this.scene.remove(this.masseGruppe);
+      entsorgeMasse(this.masseGruppe);
+      this.masseGruppe = null;
+    }
+    const daten = this.masseUid ? this.cake?.masse.get(this.masseUid) : undefined;
+    if (daten) {
+      this.masseGruppe = baueMasse(daten);
+      this.scene.add(this.masseGruppe);
+    }
+    this.dirty = true;
+  }
+
   /** Finds the clickable part of the cake under the pointer. */
   private pick(e: PointerEvent): BedienZiel | null {
     if (!this.cake) return null;
@@ -205,6 +229,7 @@ export class Stage {
     this.cake = buildCake(this.config, () => (this.rebuildQueued = true));
     this.scene.add(this.cake.group);
     this.frame(this.cake);
+    this.aktualisiereMasse();
     this.dirty = true;
   }
 
