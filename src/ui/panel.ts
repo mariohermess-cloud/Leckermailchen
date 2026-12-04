@@ -37,6 +37,8 @@ import type { Store } from './store';
 
 export interface PanelAktionen {
   ansichtZuruecksetzen: () => void;
+  /** Maßpfeile für einen Schriftzug in der Vorschau ein-/ausblenden (null = aus) */
+  zeigeMasse: (uid: string | null) => void;
   bildSpeichern: () => void;
   ar: () => void;
   teilen: () => void;
@@ -479,7 +481,13 @@ export class Panel {
       auswahl('Platzierung', s.ort, orte, (ort) => this.umbau((k) => (lies(k).ort = ort))),
       h('div', { class: 'feld' }, h('span', { class: 'feld-name' }, 'Schriftart'), schriften),
       farbwahl('Farbe der Schrift', s.farbe, (hex) => this.setze((k) => (lies(k).farbe = hex))),
-      regler('Größe', s.groesse, { ...GRENZEN.schriftGroesse, max: s.ort === 'stehend' ? 12 : GRENZEN.schriftGroesse.max, einheit: ' cm' }, (w) => this.setze((k) => (lies(k).groesse = w))),
+      regler(
+        'Größe',
+        s.groesse,
+        { ...GRENZEN.schriftGroesse, max: s.ort === 'stehend' ? 12 : GRENZEN.schriftGroesse.max, einheit: ' cm', aktiv: (an) => this.aktionen.zeigeMasse(an ? s.uid : null) },
+        (w) => this.setze((k) => (lies(k).groesse = w)),
+      ),
+      h('p', { class: 'hinweis' }, 'Beim Verschieben zeigen Pfeile in der Vorschau, welche Maße gemeint sind.'),
     ];
     if (s.ort === 'oben') {
       teile.push(auswahl('Namensschild', s.schild, archiv.schilder, (id) => this.umbau((k) => (lies(k).schild = id))));

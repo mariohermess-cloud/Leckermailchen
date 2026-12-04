@@ -33,17 +33,31 @@ export interface ReglerOptionen {
   schritt: number;
   einheit?: string;
   format?: (wert: number) => string;
+  /** true solange der Regler gerade bedient wird (z. B. um Maßpfeile einzublenden) */
+  aktiv?: (aktiv: boolean) => void;
 }
 
 export function regler(beschriftung: string, wert: number, o: ReglerOptionen, setze: (wert: number) => void): HTMLElement {
   const zeige = (w: number) => (o.format ? o.format(w) : `${Number.isInteger(o.schritt) ? w : w.toFixed(1).replace('.', ',')}${o.einheit ?? ''}`);
   const anzeige = h('output', { class: 'regler-wert' }, zeige(wert));
   const input = h('input', { type: 'range', min: o.min, max: o.max, step: o.schritt, value: wert });
+  let aus: number | undefined;
+  const melde = (an: boolean) => {
+    if (!o.aktiv) return;
+    window.clearTimeout(aus);
+    if (an) o.aktiv(true);
+    else aus = window.setTimeout(() => o.aktiv?.(false), 1400);
+  };
   input.addEventListener('input', () => {
     const w = Number(input.value);
     anzeige.textContent = zeige(w);
+    melde(true);
     setze(w);
+    melde(false);
   });
+  input.addEventListener('pointerdown', () => melde(true));
+  input.addEventListener('focus', () => melde(true));
+  for (const ereignis of ['pointerup', 'pointercancel', 'blur']) input.addEventListener(ereignis, () => melde(false));
   return h('label', { class: 'feld regler' }, h('span', { class: 'feld-name' }, beschriftung, anzeige), input);
 }
 

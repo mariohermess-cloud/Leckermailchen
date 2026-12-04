@@ -19,6 +19,7 @@ stage.show(store.konfig);
 
 const panel = new Panel(document.getElementById('panel')!, store, {
   ansichtZuruecksetzen: () => stage.resetView(),
+  zeigeMasse: (uid) => stage.zeigeMasse(uid),
   ar: () => (zaehle('ar', store.konfig.thema ?? 'eigene'), void arStarten(stage, store.konfig)),
   teilen: () => (zaehle('teilen', store.konfig.thema ?? 'eigene'), void teilenDialog(store.konfig)),
   bildSpeichern: () => {

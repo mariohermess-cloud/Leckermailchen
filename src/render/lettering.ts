@@ -4,9 +4,10 @@ import { schriften } from '../archiv/schriften';
 import type { SchildEintrag, SchriftEintrag, SchriftKonfig } from '../modell/typen';
 import { bendInPlane, centreFlat, extrudeFlat, layFlat, sizeOf, tessellate, wrapOntoWall } from './flat';
 import { decoMaterial } from './materials';
+import type { MassDaten } from './masse';
 import { topPosition, type TopArea } from './motifs';
 import { arcAtAngle } from './outline';
-import type { TierSurface } from './tierSurface';
+import { emptySurfacePoint, type TierSurface } from './tierSurface';
 
 /* ---------- fonts ---------- */
 
@@ -135,6 +136,8 @@ export interface LetteringResult {
   group: THREE.Group;
   /** false while the font is still loading */
   ready: boolean;
+  /** Ebene und Maße des Schriftzugs für die Maßpfeile in der Vorschau */
+  masse?: MassDaten;
 }
 
 /** Outlines of a line of text (with kerning) as shapes; x to the right, y up, in cm. */
@@ -203,7 +206,8 @@ export function buildLettering(
     mesh.rotation.y = (-cfg.drehung * Math.PI) / 180;
     geometry.translate(0, 0, -depth / 2);
     group.add(mesh);
-    return { group, ready: true };
+    mesh.updateMatrix();
+    return { group, ready: true, masse: { rahmen: mesh.matrix.clone(), z: depth / 2 + 0.15, text: { breite: box.max.x - box.min.x, hoehe: box.max.y - box.min.y } } };
   }
 
   if (cfg.ort === 'stecker') {
@@ -231,18 +235,26 @@ export function buildLettering(
     const half = (box.max.y - box.min.y) / 2;
     let p = (0.5 + cfg.versatz * 0.5) * room;
     if (room > half * 2 + 0.3) p = Math.min(Math.max(p, half + 0.15), room - half - 0.1);
-    wrapOntoWall(geometry, surface, arcAtAngle(surface.outline, cfg.x * 180), p, 0.004);
+    const bogenLaenge = arcAtAngle(surface.outline, cfg.x * 180);
+    wrapOntoWall(geometry, surface, bogenLaenge, p, 0.004);
     group.add(new THREE.Mesh(geometry, material));
-    return { group, ready: true };
+    const punkt = emptySurfacePoint();
+    surface.at(bogenLaenge, p, 0, punkt);
+    const rahmen = new THREE.Matrix4().makeBasis(new THREE.Vector3(punkt.tx, 0, punkt.tz).normalize(), new THREE.Vector3(0, 1, 0), new THREE.Vector3(punkt.nx, 0, punkt.nz).normalize());
+    rahmen.setPosition(punkt.x, punkt.y, punkt.z);
+    return { group, ready: true, masse: { rahmen, z: 0.7, text: { breite: box.max.x - box.min.x, hoehe: box.max.y - box.min.y } } };
   }
 
   // lying on the top surface
   let box = sizeOf(geometry);
   const p = topPosition(top.outline, cfg.x, cfg.versatz, 0.5);
+  let schildMass: MassDaten['schild'];
   const plaque = schild.art === 'kein' ? null : plaqueShape(schild.art, box.max.x + cfg.groesse * 0.42, box.max.y + cfg.groesse * 0.36);
   if (plaque) {
     const plaqueDepth = 0.26;
     const plaqueGeometry = extrudeFlat([plaque], plaqueDepth, 0.07, 16);
+    const schildBox = sizeOf(plaqueGeometry);
+    schildMass = { breite: schildBox.max.x - schildBox.min.x, hoehe: schildBox.max.y - schildBox.min.y };
     layFlat(plaqueGeometry, p.x, top.y, p.z, cfg.drehung);
     group.add(new THREE.Mesh(plaqueGeometry, decoMaterial(cfg.schildFarbe, { roughness: 0.62, sheen: 0.3 })));
     geometry.translate(0, 0, plaqueDepth - 0.01);
@@ -251,9 +263,14 @@ export function buildLettering(
     box = sizeOf(geometry);
     bendInPlane(geometry, cfg.bogen / (box.max.x * 1.6 + 1));
   }
+  const textMass = { breite: box.max.x - box.min.x, hoehe: box.max.y - box.min.y };
   layFlat(geometry, p.x, top.y, p.z, cfg.drehung);
   group.add(new THREE.Mesh(geometry, material));
-  return { group, ready: true };
+  const rahmen = new THREE.Matrix4()
+    .makeTranslation(p.x, top.y, p.z)
+    .multiply(new THREE.Matrix4().makeRotationY((-cfg.drehung * Math.PI) / 180))
+    .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
+  return { group, ready: true, masse: { rahmen, z: 0.9, text: textMass, schild: schildMass } };
 }
 
 function standTopper(
@@ -281,5 +298,7 @@ function standTopper(
   holder.rotation.y = (-cfg.drehung * Math.PI) / 180;
   holder.rotation.x = -0.06;
   group.add(holder);
-  return { group, ready: true };
+  holder.updateMatrix();
+  const rahmen = holder.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, stickHeight - box.min.y, 0));
+  return { group, ready: true, masse: { rahmen, z: 0.3, text: { breite: width, hoehe: box.max.y - box.min.y } } };
 }
