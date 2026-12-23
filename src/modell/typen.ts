@@ -51,7 +51,7 @@ export interface StreuselKonfig {
   bereich: StreuselBereich;
 }
 
-export type TopperAnordnung = 'kranz' | 'halbmond' | 'mitte' | 'verstreut';
+export type TopperAnordnung = 'kranz' | 'halbmond' | 'mitte' | 'verstreut' | 'tupfen';
 
 /** Dreidimensionale Deko auf der obersten Etage (Beeren, Kerzen, Macarons …). */
 export interface TopperKonfig {
@@ -293,8 +293,12 @@ export interface PlatteEintrag extends ArchivEintrag {
   metallic?: boolean;
 }
 
+export type ThemaGruppe = 'schlicht' | 'geburtstag' | 'kinder' | 'feste';
+
 export interface ThemaEintrag extends ArchivEintrag {
   anlass: string;
+  /** Gruppe für den Filter auf der Startseite */
+  gruppe: ThemaGruppe;
   beschreibung: string;
   konfig: KuchenKonfig;
 }

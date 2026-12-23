@@ -28,7 +28,7 @@ export const FUELLUNG_FARBEN: Record<string, string> = {
   fuellungSahneErdbeer: '#f6c3c8',
   fuellungMascarpone: '#fdf8ec',
   fuellungGanache: '#4a281a',
-  fuellungHimbeer: '#e795aa',
+  fuellungHimbeer: '#e58ba2',
 };
 
 const mische = (a: string, b: string, t: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
@@ -193,7 +193,7 @@ export function schneideAn(cake: CakeBuild, cfg: KuchenKonfig): void {
         },
         breite,
         h,
-        surface.height > 9 ? 4 : 3,
+        surface.height > 11 ? 4 : 3,
       );
       const flaeche = schnittFlaeche(tex, breite, surface.y0, h, a);
       flaeche.userData.ziel = { abschnitt: 'geschmack', etage: i, text: 'Teig & Füllung' } satisfies BedienZiel;

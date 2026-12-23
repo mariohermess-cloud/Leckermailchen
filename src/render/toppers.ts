@@ -270,6 +270,8 @@ function arrange(anordnung: TopperAnordnung, count: number, radius: number, top:
   const edge = insetOutline(top, fillet + radius * 1.05);
 
   switch (anordnung) {
+    // ohne Tupfen am Rand liegen die Stücke als Kranz
+    case 'tupfen':
     case 'kranz': {
       for (let i = 0; i < count; i++) {
         sampleOutline(edge, (i / count) * edge.length, s);
@@ -330,11 +332,24 @@ function insetAmount(row: number, radius: number): number {
 }
 
 /** Builds one group of toppers on the top surface (height `y`). */
-export function buildToppers(cfg: TopperKonfig, eintrag: TopperEintrag, top: Outline, fillet: number, y: number, rng: Rng): THREE.Group {
+export function buildToppers(cfg: TopperKonfig, eintrag: TopperEintrag, top: Outline, fillet: number, y: number, rng: Rng, tupfen: { hoehe: number; plaetze: Array<{ x: number; z: number }> } | null = null): THREE.Group {
   const group = new THREE.Group();
   const builder = builders[eintrag.bau];
   if (!builder) return group;
   const farbe = eintrag.faerbbar ? cfg.farbe : eintrag.standardFarbe;
+  if (cfg.anordnung === 'tupfen' && tupfen) {
+    // gleichmäßig auf die Tupfen am Rand verteilt, höchstens ein Stück je Tupfen
+    const n = Math.min(cfg.anzahl, tupfen.plaetze.length);
+    for (let i = 0; i < n; i++) {
+      const p = tupfen.plaetze[Math.floor((i * tupfen.plaetze.length) / n)];
+      const holder = new THREE.Group();
+      holder.add(builder(farbe, rng));
+      holder.position.set(p.x, y + tupfen.hoehe, p.z);
+      holder.scale.setScalar(0.92);
+      group.add(holder);
+    }
+    return group;
+  }
   for (const spot of arrange(cfg.anordnung, cfg.anzahl, eintrag.radius, top, fillet, rng)) {
     const piece = builder(farbe, rng);
     const holder = new THREE.Group();

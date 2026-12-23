@@ -96,6 +96,7 @@ export const bordueren: BorduereEintrag[] = [
   { id: 'perlen', name: 'Perlen', art: 'perlen', groesse: 0.8, starter: true },
   { id: 'perlenFein', name: 'Feine Perlen', art: 'perlen', groesse: 0.5, starter: true },
   { id: 'tupfen', name: 'Sterntupfen', art: 'tupfen', groesse: 1.25, starter: true },
+  { id: 'tupfenGross', name: 'Große Tupfen', art: 'tupfen', groesse: 2.6, starter: true },
   { id: 'muscheln', name: 'Muscheln', art: 'muscheln', groesse: 1.15, starter: true },
   { id: 'rosetten', name: 'Rosetten', art: 'rosetten', groesse: 1.5, starter: true },
   { id: 'gras', name: 'Gras', art: 'gras', groesse: 1.3, starter: true },

@@ -170,6 +170,7 @@ export function standardDaten(): KostenDaten {
         perlen: 'borduerePerlen',
         perlenFein: 'borduerePerlen',
         tupfen: 'borduereSpritz',
+        tupfenGross: 'borduereSpritz',
         muscheln: 'borduereSpritz',
         rosetten: 'borduereSpritz',
         gras: 'borduereSpritz',

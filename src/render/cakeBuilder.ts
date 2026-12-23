@@ -9,7 +9,7 @@ import { coatingMaterial, dripMaterial } from './materials';
 import { buildMotif, type TopArea } from './motifs';
 import { makeOutline, scaleOutline, type Outline } from './outline';
 import { buildPhotoTopper, buildSideBand } from './photoTopper';
-import { buildBorder } from './piping';
+import { buildBorder, tupfenPlaetze } from './piping';
 import { mulberry32 } from './random';
 import { buildSprinkles } from './sprinkles';
 import { buildTierGeometry, TierSurface } from './tierSurface';
@@ -121,9 +121,11 @@ export function buildCake(cfg: KuchenKonfig, requestRebuild: () => void): CakeBu
   );
   if (sprinkles) group.add(ziel(sprinkles, { abschnitt: 'deko', anker: 'streusel', text: 'Streusel' }));
 
+  const obereEtage = cfg.etagen[surfaces.length - 1];
+  const tupfen = tupfenPlaetze(topSurface, finde(archiv.bordueren, obereEtage.borduereOben.typ));
   for (const t of cfg.topper) {
     const eintrag = finde(archiv.topper, t.typ);
-    group.add(ziel(buildToppers(t, eintrag, top.outline, topSurface.fillet, top.y, rng), { abschnitt: 'deko', anker: t.uid, text: `Deko: ${eintrag.name}` }));
+    group.add(ziel(buildToppers(t, eintrag, top.outline, topSurface.fillet, top.y, rng, tupfen), { abschnitt: 'deko', anker: t.uid, text: `Deko: ${eintrag.name}` }));
   }
 
   for (const s of cfg.symbole) {
