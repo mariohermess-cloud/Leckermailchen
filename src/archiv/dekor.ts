@@ -132,6 +132,7 @@ export const topper: TopperEintrag[] = [
   { id: 'macarons', name: 'Macarons', bau: 'macaron', radius: 1.7, faerbbar: true, standardFarbe: '#f2a8c0', starter: true },
   { id: 'kugeln', name: 'Kugeln', bau: 'kugel', radius: 0.9, faerbbar: true, standardFarbe: '#c9a23a', starter: true },
   { id: 'blueten', name: 'Zuckerblüten', bau: 'bluete', radius: 1.5, faerbbar: true, standardFarbe: '#f6f3ee', starter: true },
+  { id: 'rosen', name: 'Zuckerrosen', bau: 'rose', radius: 2.1, faerbbar: true, standardFarbe: '#f6f3ee', quelle: ['K288', 'K342'] },
   { id: 'kerzen', name: 'Kerzen', bau: 'kerze', radius: 0.7, faerbbar: true, standardFarbe: '#f6f3ee', starter: true },
 ];
 

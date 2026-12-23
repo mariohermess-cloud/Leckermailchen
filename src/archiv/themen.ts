@@ -21,6 +21,19 @@ const zahl = (text: string, farbe: string, teil = {}) =>
  */
 export const themen: ThemaEintrag[] = [
   {
+    id: 'schoko-beeren',
+    name: 'Schoko-Beeren-Torte',
+    anlass: 'Geburtstag · Feier',
+    beschreibung: 'Helle Buttercreme, dunkler Drip, Sahnetupfen und frische Beeren',
+    quelle: ['K081'],
+    konfig: konfig({
+      thema: 'schoko-beeren',
+      etagen: [neueEtage({ durchmesser: 23, hoehe: 10, ueberzug: 'buttercreme', teig: 'biskuit', fuellung: 'fuellungHimbeer', farbe: f('weiss'), drip: { aktiv: true, farbe: f('zartbitter'), laenge: 0.6, dichte: 0.5 }, borduereOben: bord('tupfen', 'weiss') })],
+      topper: [neuerTopper({ typ: 'erdbeeren', anordnung: 'halbmond', anzahl: 9 }), neuerTopper({ typ: 'himbeeren', anordnung: 'mitte', anzahl: 7 }), neuerTopper({ typ: 'heidelbeeren', anordnung: 'verstreut', anzahl: 11 })],
+      seed: 3,
+    }),
+  },
+  {
     id: 'sahne-erdbeer',
     name: 'Sahnetorte mit Erdbeeren',
     anlass: 'Geburtstag',
@@ -78,7 +91,7 @@ export const themen: ThemaEintrag[] = [
       thema: 'schwarz-gold',
       etagen: [neueEtage({ durchmesser: 20, hoehe: 12, ueberzug: 'fondant', farbe: f('schwarz'), drip: { aktiv: true, farbe: f('gold'), laenge: 0.5, dichte: 0.6 }, borduereUnten: bord('perlen', 'gold') })],
       topper: [neuerTopper({ typ: 'macarons', anordnung: 'halbmond', anzahl: 4, farbe: f('gold') }), neuerTopper({ typ: 'kugeln', anordnung: 'verstreut', anzahl: 8, farbe: f('gold') })],
-      schrift: [stecker('gold'), neueSchrift({ text: '18', schrift: 'playfair', ort: 'stecker', farbe: f('gold'), groesse: 4, x: 0.55, versatz: 0.25 })],
+      schrift: [stecker('gold'), zahl('18', 'cremeweiss', { schrift: 'playfair', x: 0.32, versatz: 0.3, groesse: 5 })],
       seed: 6,
     }),
   },
@@ -86,7 +99,7 @@ export const themen: ThemaEintrag[] = [
     id: 'hochzeit',
     name: 'Hochzeit mit Rosenweiß',
     anlass: 'Hochzeit',
-    beschreibung: 'Drei Etagen in Elfenbein mit weißen Blüten und Perlenrand',
+    beschreibung: 'Drei Etagen in Elfenbein mit weißen Zuckerrosen und Perlenrand',
     quelle: ['K288', 'K259', 'K342', 'K139'],
     konfig: konfig({
       thema: 'hochzeit',
@@ -95,8 +108,7 @@ export const themen: ThemaEintrag[] = [
         neueEtage({ durchmesser: 22, hoehe: 11, ueberzug: 'buttercreme', farbe: f('cremeweiss'), borduereUnten: bord('perlenFein', 'weiss') }),
         neueEtage({ durchmesser: 15, hoehe: 11, ueberzug: 'buttercreme', farbe: f('cremeweiss'), borduereUnten: bord('perlenFein', 'weiss') }),
       ],
-      topper: [neuerTopper({ typ: 'blueten', anordnung: 'mitte', anzahl: 7, farbe: f('weiss') })],
-      symbole: [neuesSymbol({ symbol: 'blatt', farbe: f('gruen'), ort: 'seite', etage: 1, groesse: 3, hoehe: 0.6, anzahl: 3, winkel: -20, drehung: 30 })],
+      topper: [neuerTopper({ typ: 'rosen', anordnung: 'mitte', anzahl: 5, farbe: f('weiss') })],
       seed: 2,
     }),
   },

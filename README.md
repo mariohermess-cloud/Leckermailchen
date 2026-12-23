@@ -18,12 +18,24 @@ npm run dev
 `.github/workflows/website.yml` sie auf GitHub Pages
 (einmalig: Settings → Pages → Source „GitHub Actions“).
 
+## Ansichten
+
+| Adresse | Inhalt |
+| --- | --- |
+| `…/` | **Startseite**: 3D-Torte mit Gästeregler und Live-Preis, Animation vom Rühren bis zum Anschnitt, Fotos echter Torten, Preisbaukasten, Fragen |
+| `…/#gestalten` | **Konfigurator** in sechs Schritten (Vorlage, Größe, Geschmack, Aussehen, Schrift, Anfrage) |
+| `…/#torte=…` | geteilte Torte im Konfigurator |
+| `…/#admin` | Verwaltung |
+
+Alle Preise auf der Startseite rechnet derselbe Rechner wie im Konfigurator (`src/kosten/rechner.ts`). Wer in der Verwaltung Preise ändert und die `kosten.json` veröffentlicht, ändert damit auch die Startseite.
+
 ## Aufbau
 
 | Ordner | Inhalt |
 | --- | --- |
 | `src/archiv/` | **Das Archiv**: Farben, Formen, Überzüge, Bordüren, Schilder, Motive, Schriften, Deko, Vorlagen. Reine Datenpflege – neue Einträge erscheinen automatisch im Konfigurator. |
 | `src/modell/` | Datenmodell einer Torten-Konfiguration und ihre Grenzen |
+| `src/start/` | Startseite: `start.ts` (Bedienung, Preise, Scrollen), `backstube.ts` und `teig.ts` (3D-Animation) |
 | `src/render/` | 3D-Darstellung (Three.js), komplett prozedural, ohne Bilddateien |
 | `src/ui/` | Bedienfeld |
 | `analyse/kuchen.json` | Detailanalyse aller 497 Motive aus den Referenzfotos (ID, Bilddatei, Form, Überzug, Farben, Bordüren, Schilder, Zahlen, Themen …) |
@@ -126,8 +138,16 @@ Zu jedem Fall siehst du, wie viel Material und Arbeitszeit er kostet und wie sic
 Eine Warnung erscheint, sobald eine Option nichts kostet und damit verschenkt würde.
 Der Bereich „Kleine Schritte“ prüft, dass Mengen und Zeiten proportional mitwachsen, zum Beispiel bei 9 statt 8 Erdbeeren oder einem Motiv mit 6 statt 5 cm. Code: `src/kosten/pruefung.ts`.
 
+## Startseite pflegen
+
+- **Echte Torten:** freigestellte Fotos in `src/assets/torten/`, Namen und passende Vorlage in `src/archiv/galerieTorten.ts`.
+- **Vorlagenbilder:** `src/assets/vorlagen/<id>.webp` (420 × 420, durchsichtiger Hintergrund). Eine neue Vorlage ohne Bild erscheint nur mit Namen und Preis.
+- **Animation:** Zeitachse in `src/start/backstube.ts`, je Schritt eine Einheit (0 Rühren … 6 Anschneiden). Geräte ohne WebGL zeigen die Standbilder aus `src/assets/schritte/`.
+- **Preisaufteilung für Kunden:** `src/kosten/aufteilung.ts`. Sie zeigt nur Anteile am Endpreis, keine Einkaufspreise oder Aufschläge.
+- **Tests:** `npm test` prüft, dass die Aufteilung genau den Endpreis ergibt und die Größe für die Gästezahl reicht.
+
 ## Noch offen
 
 - Modellierte 3D-Figuren (Traktor, Dinos, Einhorn …) gibt es bisher nur als flache Motive.
 - Lizenzfiguren werden nicht nachgebaut; dafür dient der Fotoaufleger mit eigenem Bild.
-- Das Seitendesign ist bewusst schlicht und kommt später.
+- Impressum und Datenschutzerklärung fehlen auf der Startseite.

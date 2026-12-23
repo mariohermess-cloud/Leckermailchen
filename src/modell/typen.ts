@@ -301,7 +301,7 @@ export interface ThemaEintrag extends ArchivEintrag {
 
 /** Abschnitt im Bedienfeld, zu dem ein Klick auf die 3D-Vorschau springt. */
 export interface BedienZiel {
-  abschnitt: 'form' | 'ueberzug' | 'rand' | 'schrift' | 'aufleger' | 'motive' | 'deko' | 'platte';
+  abschnitt: 'form' | 'geschmack' | 'ueberzug' | 'rand' | 'schrift' | 'aufleger' | 'motive' | 'deko' | 'platte';
   /** Etage, die im Bedienfeld ausgewählt wird */
   etage?: number;
   /** data-anker des Bedienelements (uid einer Karte oder z. B. 'drip') */

@@ -154,6 +154,74 @@ const blossom: Builder = (farbe, rng) => {
   return g;
 };
 
+let rosenblatt: THREE.BufferGeometry | null = null;
+let laubblatt: THREE.BufferGeometry | null = null;
+/** Gefüllte Rose aus gewölbten Blütenblättern, dazu zwei grüne Blätter. */
+const rose: Builder = (farbe, rng) => {
+  if (!rosenblatt) {
+    rosenblatt = new THREE.PlaneGeometry(1, 1, 10, 8);
+    const p = rosenblatt.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) * 2;
+      const v = p.getY(i) + 0.5;
+      const breit = Math.sin(Math.min(1, v * 0.62 + 0.3) * Math.PI) * 0.62 + 0.18;
+      const a = u * breit * 1.15;
+      // Schale um die Mitte, obere Kante nach außen gerollt
+      const rolle = Math.max(0, v - 0.7) ** 2 * 2.6;
+      p.setXYZ(i, Math.sin(a), v * (1 - 0.13 * u * u) - rolle * 0.35, Math.cos(a) - 1 + v * v * 0.18 + rolle);
+    }
+    rosenblatt.computeVertexNormals();
+    rosenblatt.userData.shared = true;
+    const s = new THREE.Shape();
+    s.moveTo(0, 0);
+    s.quadraticCurveTo(0.62, 0.7, 0, 1.9);
+    s.quadraticCurveTo(-0.62, 0.7, 0, 0);
+    laubblatt = new THREE.ShapeGeometry(s, 10);
+    const q = laubblatt.getAttribute('position');
+    for (let i = 0; i < q.count; i++) q.setZ(i, 0.35 * Math.abs(q.getX(i)) - 0.12 * q.getY(i) ** 2);
+    laubblatt.computeVertexNormals();
+    laubblatt.userData.shared = true;
+  }
+  const g = new THREE.Group();
+  const material = decoMaterial(farbe, { roughness: 0.62, sheen: 0.5 });
+  material.side = THREE.DoubleSide;
+  const kranz = [
+    { n: 3, r: 0.1, h: 1.2, b: 0.42, k: -0.12, y: 0.42 },
+    { n: 4, r: 0.3, h: 1.22, b: 0.62, k: 0.08, y: 0.3 },
+    { n: 5, r: 0.55, h: 1.2, b: 0.82, k: 0.34, y: 0.16 },
+    { n: 6, r: 0.8, h: 1.16, b: 1.0, k: 0.72, y: 0.04 },
+  ];
+  kranz.forEach((w, j) => {
+    for (let i = 0; i < w.n; i++) {
+      const halter = new THREE.Group();
+      const b = mesh(rosenblatt!, material);
+      b.scale.set(w.b, w.h * (0.94 + rng() * 0.12), w.b);
+      b.position.set(0, w.y, w.r);
+      b.rotation.x = w.k + (rng() - 0.5) * 0.12;
+      halter.rotation.y = ((i + j * 0.5) / w.n) * Math.PI * 2 + (rng() - 0.5) * 0.2;
+      halter.add(b);
+      g.add(halter);
+    }
+  });
+  const kern = mesh(new THREE.SphereGeometry(0.34, 14, 10), material);
+  kern.position.y = 0.95;
+  kern.scale.y = 1.5;
+  g.add(kern);
+  const gruen = new THREE.MeshPhysicalMaterial({ color: '#3f7a43', roughness: 0.5, side: THREE.DoubleSide, clearcoat: 0.2 });
+  for (let i = 0; i < 2; i++) {
+    const halter = new THREE.Group();
+    const l = mesh(laubblatt!, gruen);
+    l.position.set(0, 0.25, 0.9);
+    l.rotation.x = 1.25;
+    halter.rotation.y = rng() * 6.28;
+    halter.add(l);
+    g.add(halter);
+  }
+  g.rotation.set((rng() - 0.5) * 0.5, rng() * 6.28, (rng() - 0.5) * 0.5);
+  g.scale.setScalar(1.6);
+  return g;
+};
+
 const candle: Builder = (farbe, rng) => {
   const g = new THREE.Group();
   const h = 6.2 + rng() * 0.6;
@@ -185,6 +253,7 @@ const builders: Record<string, Builder> = {
   macaron,
   kugel: ball,
   bluete: blossom,
+  rose,
   kerze: candle,
 };
 

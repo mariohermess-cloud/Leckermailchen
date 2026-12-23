@@ -65,6 +65,8 @@ function lokalLesen(): KostenDaten | null {
 class KostenSpeicher {
   daten: KostenDaten;
   quelle: Quelle;
+  /** erfüllt, sobald die veröffentlichten Preise geladen sind */
+  bereit: Promise<void> = Promise.resolve();
   private veroeffentlicht: KostenDaten | null = null;
   private listeners: Listener[] = [];
 

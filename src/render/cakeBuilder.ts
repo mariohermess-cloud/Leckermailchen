@@ -24,6 +24,8 @@ export interface CakeBuild {
   centreY: number;
   /** Maße der Schriftzüge (nach uid) für die Maßpfeile */
   masse: Map<string, MassDaten>;
+  /** Etagen von unten nach oben, `lift` = Dicke der Glasur darauf */
+  etagen: Array<{ surface: TierSurface; lift: number }>;
 }
 
 const unitOutlines = new Map<string, Outline>();
@@ -156,6 +158,7 @@ export function buildCake(cfg: KuchenKonfig, requestRebuild: () => void): CakeBu
     height: y + 4,
     centreY: board.topY + cakeHeight / 2,
     masse,
+    etagen: surfaces.map((surface, i) => ({ surface, lift: lifts[i] })),
   };
 }
 

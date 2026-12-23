@@ -2,12 +2,126 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Leckermailchen – Kuchen-Konfigurator</title>
-    <meta name="description" content="Stell dir deine Wunschtorte zusammen: Form, Farben, Motive, Schrift und Deko in der 3D-Vorschau." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Leckermailchen: Wunschtorte online gestalten, mit Preis</title>
+    <meta name="description" content="Gestalte deine Wunschtorte in 3D. Form, Geschmack, Deko und Schrift wählen, Größe nach Gästezahl, Richtpreis sofort sehen und anfragen." />
+    <meta name="theme-color" content="#e9e2ec" />
+    <meta property="og:title" content="Leckermailchen: Wunschtorte online gestalten" />
+    <meta property="og:description" content="Sieh deine Torte in 3D, bevor sie gebacken wird. Mit Richtpreis nach Gästezahl." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://mariohermess-cloud.github.io/Leckermailchen/vorschau.jpg" />
+    <link rel="icon" href="./symbol.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://mariohermess-cloud.github.io/Leckermailchen/" />
   </head>
   <body>
-    <div id="app">
+    <div id="seite">
+      <a class="sprung" href="#gestalten">Direkt zum Gestalten</a>
+      <header class="kopfzeile">
+        <a class="marke" href="#start">Leckermailchen</a>
+        <nav aria-label="Seite">
+          <a href="#entstehung">So entsteht sie</a>
+          <a href="#torten">Unsere Torten</a>
+          <a href="#preis">Preis</a>
+          <a href="#bestellen">Bestellen</a>
+        </nav>
+        <a class="taste taste-klein" href="#gestalten">Torte gestalten</a>
+      </header>
+
+      <main>
+        <div class="szene" id="start">
+          <div class="szene-bild">
+            <canvas id="backstube" aria-hidden="true"></canvas>
+            <img id="ersatzbild" alt="Helle Torte mit dunklem Schokoladendrip, Sahnetupfen und Erdbeeren" />
+
+            <section class="held" aria-labelledby="held-titel">
+              <div class="held-text">
+                <h1 id="held-titel">Sieh deine Torte, bevor wir sie backen.</h1>
+                <p>Wähle einen Stil und deine Gästezahl. Größe und Preis stehen sofort da.</p>
+              </div>
+              <div class="held-wahl">
+                <div class="stile" id="stile" role="radiogroup" aria-label="Stil der Torte"></div>
+                <label class="gaeste-regler">
+                  <span>Gäste <output id="gaeste-zahl">20</output></span>
+                  <input id="gaeste" type="range" min="6" max="88" step="1" value="20" />
+                </label>
+                <div class="held-preis">
+                  <p><strong id="held-betrag" aria-live="polite">&nbsp;</strong><span id="held-info">&nbsp;</span></p>
+                  <button class="taste" id="held-los" type="button">Torte gestalten</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="weg" id="weg" aria-labelledby="weg-titel">
+              <h2 id="weg-titel" class="nur-vorlesen">So entsteht deine Torte</h2>
+              <ol id="schritte">
+                <li><h3>Rühren</h3><p>Eier, Zucker, Butter und Mehl werden zu einem glatten Teig. Du wählst die Sorte: Vanille, Biskuit, Schoko oder Nuss.</p></li>
+                <li><h3>Einfüllen</h3><p>Der Teig läuft in die Form. Wie groß sie ist, ergibt sich aus deiner Gästezahl.</p></li>
+                <li><h3>Backen</h3><p>Im Ofen geht der Teig auf und wird goldbraun. Danach muss der Boden auskühlen.</p></li>
+                <li><h3>Füllen</h3><p>Der Boden wird geteilt und mit Creme bestrichen, zum Beispiel mit Himbeer-Frischkäse, Mascarpone oder Ganache.</p></li>
+                <li><h3>Einstreichen</h3><p>Auf dem Drehteller bekommt die Torte ihre glatte Hülle. Buttercreme, Sahne, Ganache oder Fondant stehen zur Wahl.</p></li>
+                <li><h3>Verzieren</h3><p>Glasur, Tupfen, Beeren, Zuckerrosen. Dazu Name, Zahl oder dein eigenes Foto als essbarer Druck.</p></li>
+                <li><h3>Anschneiden</h3><p>So sieht sie innen aus. Im Konfigurator kannst du jede Torte anschneiden, bevor du anfragst.</p></li>
+              </ol>
+              <div class="weg-preis">
+                <span>Preis bis hierher</span>
+                <strong id="weg-betrag">0 €</strong>
+                <span id="weg-teil"></span>
+              </div>
+              <button class="taste" id="weg-los" type="button">Diese Torte übernehmen</button>
+            </section>
+          </div>
+          <div class="anker" id="entstehung"></div>
+        </div>
+
+        <section class="torten" id="torten" aria-labelledby="torten-titel">
+          <div class="torten-kopf">
+            <h2 id="torten-titel">Echte Torten aus unserer Backstube</h2>
+            <p>Diese Torten haben wir schon gebacken. Such dir eine als Ausgangspunkt aus.</p>
+          </div>
+          <ul id="galerie"></ul>
+        </section>
+
+        <section class="preis-bereich" id="preis" aria-labelledby="preis-titel">
+          <div class="preis-kopf">
+            <h2 id="preis-titel">Was kostet meine Torte?</h2>
+            <p>Größe und Handarbeit bestimmen den Preis. Schalte ein, was du möchtest, und sieh, was es ausmacht.</p>
+          </div>
+          <div class="baukasten">
+            <div>
+              <label class="gaeste-regler">
+                <span>Gäste <output id="bau-zahl">20</output></span>
+                <input id="bau-gaeste" type="range" min="6" max="88" step="1" value="20" />
+              </label>
+              <ul class="zusaetze" id="zusaetze"></ul>
+            </div>
+            <div class="ergebnis">
+              <p class="ergebnis-summe"><strong id="bau-betrag" aria-live="polite">&nbsp;</strong><span id="bau-info">&nbsp;</span></p>
+              <div class="balken" id="bau-balken" aria-hidden="true"></div>
+              <dl id="bau-teile"></dl>
+              <button class="taste" id="bau-los" type="button">Damit weitergestalten</button>
+              <p class="klein">Richtpreis inkl. MwSt., unverbindlich. Den genauen Preis bestätigen wir dir mit dem Angebot.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="bestellen" id="bestellen" aria-labelledby="bestellen-titel">
+          <h2 id="bestellen-titel">Gut zu wissen vor der Bestellung</h2>
+          <div id="fragen"></div>
+        </section>
+
+        <section class="schluss" aria-labelledby="schluss-titel">
+          <h2 id="schluss-titel">Fang mit einer Vorlage an und mach sie zu deiner.</h2>
+          <a class="taste" href="#gestalten">Torte gestalten</a>
+        </section>
+      </main>
+      <footer class="fusszeile">
+        <p class="marke">Leckermailchen</p>
+        <p id="kontakt"></p>
+        <p><a href="#gestalten">Gestalten</a> <a href="#preis">Preis</a> <a href="#bestellen">Bestellen</a></p>
+      </footer>
+    </div>
+
+    <div id="app" hidden>
       <main id="buehne" aria-label="3D-Vorschau der Torte"></main>
       <aside id="panel" aria-label="Einstellungen"></aside>
     </div>

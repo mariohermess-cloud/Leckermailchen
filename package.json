@@ -13,6 +13,8 @@
     "build:einzeldatei": "vite build --mode einzeldatei"
   },
   "dependencies": {
+    "@fontsource-variable/ysabeau": "^5.3.1",
+    "@fontsource-variable/ysabeau-office": "^5.3.1",
     "@fontsource/amatic-sc": "^5.3.0",
     "@fontsource/caveat": "^5.3.0",
     "@fontsource/cinzel": "^5.3.0",
