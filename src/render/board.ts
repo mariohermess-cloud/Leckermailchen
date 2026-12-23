@@ -34,10 +34,10 @@ export function buildBoard(eintrag: PlatteEintrag, bottom: Outline): BoardResult
     const outline = grow(bottom, 2.0, 0.42);
     const surface = new TierSurface(outline, 0, thickness, 0.12);
     const material = new THREE.MeshPhysicalMaterial({
-      color: eintrag.farbe,
+      color: eintrag.metallic ? new THREE.Color(eintrag.farbe).lerp(new THREE.Color('#fff3cf'), 0.3) : eintrag.farbe,
       metalness: eintrag.metallic ? 1 : 0,
-      roughness: eintrag.metallic ? 0.34 : 0.6,
-      envMapIntensity: eintrag.metallic ? 2 : 1,
+      roughness: eintrag.metallic ? 0.46 : 0.6,
+      envMapIntensity: eintrag.metallic ? 3 : 1,
     });
     group.add(new THREE.Mesh(buildTierGeometry(surface, 'tile', 20), material));
     return { object: group, topY: thickness, radius: outline.radius };

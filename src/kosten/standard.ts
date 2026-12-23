@@ -193,6 +193,7 @@ export function standardDaten(): KostenDaten {
         macarons: 'topperMacaron',
         kugeln: 'topperKugel',
         blueten: 'topperBluete',
+        rosen: 'topperBluete',
         kerzen: 'topperKerze',
       },
       platte: {

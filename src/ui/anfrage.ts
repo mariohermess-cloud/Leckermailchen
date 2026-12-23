@@ -50,12 +50,10 @@ export function zusammenfassung(k: KuchenKonfig): string {
   return z.join('\n');
 }
 
-/** Öffnet das E-Mail-Programm mit einer vorausgefüllten Anfrage. */
-export async function anfrageSenden(k: KuchenKonfig, wunsch: string): Promise<void> {
+/** Fertiger Text der Anfrage mit Beschreibung, Termin, Wunsch und Link. */
+async function anfrageText(k: KuchenKonfig, wunsch: string): Promise<string> {
   const datum = k.bestellung.termin;
-  const an = kosten.daten.einstellungen.anfrageEmail.trim();
-  if (!an) return;
-  const text = [
+  return [
     'Hallo Leckermailchen-Team,',
     '',
     'ich möchte gerne folgende Torte anfragen:',
@@ -66,11 +64,28 @@ export async function anfrageSenden(k: KuchenKonfig, wunsch: string): Promise<vo
     wunsch.trim() ? `Mein Wunsch / weitere Details:\n${wunsch.trim()}` : '',
     '',
     `Link zu meiner Torte: ${await teilenLink(k)}`,
-    linkOhneFoto(k) ? '(Mein eigenes Foto hänge ich an diese E-Mail an.)' : '',
+    linkOhneFoto(k) ? '(Mein eigenes Foto schicke ich mit.)' : '',
     '',
     'Viele Grüße',
   ]
     .filter((x, i, arr) => x !== '' || arr[i - 1] !== '')
     .join('\n');
+}
+
+/** Legt die Anfrage in die Zwischenablage; false, wenn der Browser das nicht erlaubt. */
+export async function anfrageKopieren(k: KuchenKonfig, wunsch: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(await anfrageText(k, wunsch));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Öffnet das E-Mail-Programm mit einer vorausgefüllten Anfrage. */
+export async function anfrageSenden(k: KuchenKonfig, wunsch: string): Promise<void> {
+  const an = kosten.daten.einstellungen.anfrageEmail.trim();
+  if (!an) return;
+  const text = await anfrageText(k, wunsch);
   location.href = `mailto:${an}?subject=${encodeURIComponent('Tortenanfrage')}&body=${encodeURIComponent(text)}`;
 }

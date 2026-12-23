@@ -1,96 +1,70 @@
-import './styles.css';
-import { archiv } from './archiv';
-import { kopie } from './modell/konfig';
-import type { KuchenKonfig } from './modell/typen';
-import { loadAllFonts } from './render/lettering';
-import { Stage } from './render/stage';
+import './seite.css';
 import { kosten } from './kosten/speicher';
-import { AdminSeite } from './ui/admin';
-import { Panel } from './ui/panel';
-import { arStarten, teilenDialog } from './ui/teilen';
-import { zaehle } from './ki/statistik';
-import { ausLink, teilenLink } from './modell/link';
-import { Store } from './ui/store';
+import type { KuchenKonfig } from './modell/typen';
+import { startseite } from './start/start';
 
-const stage = new Stage(document.getElementById('buehne')!);
-const store = new Store(kopie(archiv.themen[0].konfig));
-store.abonnieren((konfig) => stage.show(konfig));
-stage.show(store.konfig);
-
-const panel = new Panel(document.getElementById('panel')!, store, {
-  ansichtZuruecksetzen: () => stage.resetView(),
-  zeigeMasse: (uid) => stage.zeigeMasse(uid),
-  ar: () => (zaehle('ar', store.konfig.thema ?? 'eigene'), void arStarten(stage, store.konfig)),
-  teilen: () => (zaehle('teilen', store.konfig.thema ?? 'eigene'), void teilenDialog(store.konfig)),
-  bildSpeichern: () => {
-    const link = document.createElement('a');
-    link.href = stage.snapshot();
-    link.download = 'meine-torte.png';
-    link.click();
-  },
-});
-
-stage.onPick = (ziel) => panel.springeZu(ziel);
-
-// Admin-Seite unter #admin (Zutaten, Rezepte, Preise)
+/**
+ * Drei Ansichten unter einer Adresse:
+ *   (ohne) Startseite · #gestalten bzw. #torte=… Konfigurator · #admin Verwaltung
+ * Der Konfigurator wird erst beim Öffnen nachgeladen.
+ */
+const seite = document.getElementById('seite')!;
 const app = document.getElementById('app')!;
 const adminHost = document.getElementById('admin')!;
-const admin = new AdminSeite(adminHost, () => store.konfig, (k) => store.ersetzen(k), () => stage.ansichtBild());
-function route(): void {
-  if (location.hash.startsWith('#torte=')) {
-    void ausLink().then((k) => {
-      if (k) store.ersetzen(k);
-      history.replaceState(null, '', location.pathname + location.search);
-      route();
-    });
+
+type Konfigurator = ReturnType<(typeof import('./konfigurator'))['konfiguratorStarten']>;
+let laden: Promise<Konfigurator> | null = null;
+let frisch = false;
+function konfigurator(start: KuchenKonfig | null): Promise<Konfigurator> {
+  frisch = !laden;
+  laden ??= import('./konfigurator').then((m) => m.konfiguratorStarten(start));
+  return laden;
+}
+
+let uebergabe: KuchenKonfig | null = null;
+const start = startseite((k) => {
+  uebergabe = k;
+  if (location.hash === '#gestalten') void route();
+  else location.hash = 'gestalten';
+});
+
+let gemerkt = 0;
+let vorherige = '';
+async function route(): Promise<void> {
+  const hash = location.hash;
+  const ansicht = hash.startsWith('#admin') ? 'admin' : hash.startsWith('#gestalten') || hash.startsWith('#torte=') ? 'app' : 'seite';
+  if (vorherige === 'seite' && ansicht !== 'seite') gemerkt = window.scrollY;
+  seite.hidden = ansicht !== 'seite';
+  app.hidden = ansicht !== 'app';
+  adminHost.hidden = ansicht !== 'admin';
+  start.sichtbar(ansicht === 'seite');
+  document.title = { seite: 'Leckermailchen: Wunschtorte online gestalten, mit Preis', app: 'Torte gestalten – Leckermailchen', admin: 'Zutaten & Preise – Leckermailchen' }[ansicht];
+  const wechsel = vorherige !== ansicht;
+  vorherige = ansicht;
+  if (ansicht === 'seite') {
+    if (wechsel) {
+      const ziel = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+      if (ziel) ziel.scrollIntoView({ behavior: 'instant' });
+      else window.scrollTo({ top: gemerkt, behavior: 'instant' });
+    }
     return;
   }
-  const istAdmin = location.hash.startsWith('#admin');
-  app.hidden = istAdmin;
-  adminHost.hidden = !istAdmin;
-  document.title = istAdmin ? 'Leckermailchen – Zutaten & Preise' : 'Leckermailchen – Kuchen-Konfigurator';
-  if (istAdmin) admin.render();
+  if (wechsel) window.scrollTo({ top: 0, behavior: 'instant' });
+  if (hash.startsWith('#torte=')) {
+    await kosten.bereit;
+    const { ausLink } = await import('./modell/link');
+    uebergabe = await ausLink(hash);
+    history.replaceState(null, '', `${location.pathname}${location.search}#gestalten`);
+  }
+  const k = uebergabe;
+  uebergabe = null;
+  if (!laden) app.classList.add('laedt');
+  const gui = await konfigurator(k);
+  app.classList.remove('laedt');
+  if (k && !frisch) gui.store.ersetzen(k);
+  frisch = false;
+  if (ansicht === 'admin') gui.admin.render();
 }
-window.addEventListener('hashchange', route);
-route();
-void kosten.laden();
-
-// Schriften laden: danach zeigt das Bedienfeld die Schriftvorschau in der echten Schrift
-void loadAllFonts().then(() => panel.render());
-
-// Zugang für automatisierte Tests (Playwright)
-Object.assign(window, {
-  __kuchen: {
-    archiv,
-    store,
-    stage,
-    zeige: (k: KuchenKonfig) => store.ersetzen(k),
-    thema(id: string) {
-      const t = archiv.themen.find((x) => x.id === id);
-      if (t) store.ersetzen(t.konfig);
-    },
-    ansicht: () => stage.resetView(),
-    schriftenBereit: () => loadAllFonts(),
-    kosten,
-    // Hilfen für automatisierte Tests
-    test: {
-      teilenLink: () => teilenLink(store.konfig),
-      druckdatei: async () => (await (await import('./druck/druckdatei')).druckdatei(store.konfig, 'Test'))?.pdf.output('datauristring') ?? null,
-      backzettel: async () => (await import('./druck/backzettel')).backzettel(store.konfig, stage.ansichtBild(), 'Test').output('datauristring'),
-      exportStatistik: async () => {
-        const { exportKopie } = await import('./render/ar');
-        const g = exportKopie(stage.torte!);
-        const liste: Array<[number, string]> = [];
-        g.traverse((o) => {
-          const m = o as import('three').Mesh;
-          if (m.isMesh) liste.push([m.geometry.attributes.position.count, (m.material as import('three').MeshStandardMaterial).color.getHexString()]);
-        });
-        return { meshes: liste.length, vertices: liste.reduce((s, [n]) => s + n, 0), groesste: liste.sort((a, b) => b[0] - a[0]).slice(0, 8) };
-      },
-      usdzGroesse: async () => {
-        const { usdzDaten } = await import('./render/ar');
-        return (await usdzDaten(stage.torte!)).byteLength;
-      },
-    },
-  },
-});
+window.addEventListener('hashchange', () => void route());
+kosten.bereit = kosten.laden();
+void route();

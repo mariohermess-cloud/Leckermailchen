@@ -72,7 +72,7 @@ export function decoMaterial(hex: string, options: DecoOptions = {}): THREE.Mesh
     return new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(hex),
       metalness: 1,
-      envMapIntensity: 2.2,
+      envMapIntensity: 3,
       roughness: 0.3,
       clearcoat: 0.3,
       clearcoatRoughness: 0.2,

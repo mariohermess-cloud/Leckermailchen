@@ -25,11 +25,15 @@ import type {
   TopperKonfig,
 } from '../modell/typen';
 import { kosten } from '../kosten/speicher';
+import { preisAufteilung } from '../kosten/aufteilung';
 import { berechne, euro, flaecheJePortion, formFlaeche } from '../kosten/rechner';
+import { vorlagenBild } from '../archiv/galerieTorten';
+import { FUELLUNG_FARBEN, TEIG_FARBEN } from '../render/anschnitt';
 import { groesseFuerGaeste } from '../modell/gaeste';
+import { fuerGaeste } from '../modell/groesse';
 import { auswahl, farbwahl, feld, h, kacheln, knopf, prozent, regler, schalter, svg, textfeld } from './elemente';
 import { galerieBild, galerieVorschau, motivGalerie } from '../archiv/galerieBilder';
-import { anfrageSenden } from './anfrage';
+import { anfrageKopieren, anfrageSenden } from './anfrage';
 import { anfrageZaehlen, zaehle } from '../ki/statistik';
 import { kiVorschlag, lokalerVorschlag, serverAdresse, vorschlagAnwenden } from '../ki/wunsch';
 import { bildEinlesen } from './bild';
@@ -40,15 +44,33 @@ export interface PanelAktionen {
   /** Maßpfeile für einen Schriftzug in der Vorschau ein-/ausblenden (null = aus) */
   zeigeMasse: (uid: string | null) => void;
   bildSpeichern: () => void;
+  /** ein Stück herausnehmen, um Teig und Füllung zu zeigen */
+  anschneiden: (an: boolean) => void;
+  /** false, wenn der Browser keine 3D-Ansicht kann */
+  hat3d: boolean;
   ar: () => void;
   teilen: () => void;
 }
 
+/** Der Weg durch den Konfigurator; jeder Abschnitt gehört zu genau einem Schritt. */
+const SCHRITTE = [
+  { id: 'vorlage', name: 'Vorlage', abschnitte: ['themen', 'wunsch'] },
+  { id: 'groesse', name: 'Größe', abschnitte: ['form', 'platte'] },
+  { id: 'geschmack', name: 'Geschmack', abschnitte: ['geschmack', 'allergien'] },
+  { id: 'aussehen', name: 'Aussehen', abschnitte: ['ueberzug', 'rand', 'deko'] },
+  { id: 'text', name: 'Schrift', abschnitte: ['schrift', 'aufleger', 'motive'] },
+  { id: 'anfrage', name: 'Anfrage', abschnitte: ['preis', 'lieferung', 'anfrage'] },
+] as const;
+
 /** Baut das Bedienfeld vollständig aus dem Archiv auf – neue Archiv-Einträge erscheinen automatisch. */
 export class Panel {
   /** welche Abschnitte aufgeklappt sind (bleibt über Neuaufbau erhalten) */
-  private offen = new Set<string>(['themen', 'form']);
+  private offen = new Set<string>(['themen', 'form', 'geschmack', 'allergien', 'ueberzug', 'rand', 'schrift', 'aufleger', 'preis', 'lieferung', 'anfrage']);
+  private schritt = 0;
   private preisEl: HTMLElement | null = null;
+  private preisListe: HTMLElement | null = null;
+  private letzterPreis = 0;
+  private schnittVonHand: boolean | null = null;
 
   constructor(
     private readonly host: HTMLElement,
@@ -76,36 +98,113 @@ export class Panel {
   /** Wert ändern und Bedienfeld neu aufbauen (wenn andere Bedienelemente erscheinen). */
   private umbau = (fn: (k: KuchenKonfig) => void) => this.store.aendern(fn, true);
 
+  /** Wechselt den Schritt; beim Geschmack wird die Torte von selbst angeschnitten. */
+  geheZu(i: number): void {
+    this.schritt = Math.max(0, Math.min(SCHRITTE.length - 1, i));
+    this.schnittVonHand = null;
+    this.render();
+    this.host.querySelector('.schritt-inhalt')?.scrollTo({ top: 0 });
+  }
+
+  private get angeschnitten(): boolean {
+    return this.schnittVonHand ?? SCHRITTE[this.schritt].id === 'geschmack';
+  }
+
   render(): void {
-    const scroll = this.host.scrollTop;
+    const alt = this.host.querySelector('.schritt-inhalt');
+    const scroll = alt?.scrollTop ?? 0;
+    const fokus = this.host.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.fokus : undefined;
+    const bau: Record<string, () => HTMLElement | null> = {
+      themen: () => this.abschnitt('themen', 'Womit möchtest du anfangen?', this.themen()),
+      wunsch: () => this.abschnitt('wunsch', 'Nichts dabei? Beschreib deine Torte', [this.wunschAssistent()]),
+      form: () => this.abschnitt('form', 'Form & Größe', this.form()),
+      platte: () => this.abschnitt('platte', 'Tortenplatte', this.platte()),
+      geschmack: () => this.abschnitt('geschmack', 'Teig & Füllung', this.geschmack()),
+      allergien: () => (kosten.daten.einstellungen.allergieOptionen.some((o) => o.aktiv) ? this.abschnitt('allergien', 'Allergien & Ernährung', this.allergien(), this.k.allergien.length) : null),
+      ueberzug: () => this.abschnitt('ueberzug', 'Überzug & Farbe', this.ueberzug()),
+      rand: () => this.abschnitt('rand', 'Bordüren & Drip', this.rand()),
+      deko: () => this.abschnitt('deko', 'Früchte, Blüten & Streusel', this.deko(), this.k.topper.length + (this.k.streusel.typ !== 'keine' ? 1 : 0)),
+      schrift: () => this.abschnitt('schrift', 'Schrift, Namen & Zahlen', this.schrift(), this.k.schrift.length),
+      aufleger: () => this.abschnitt('aufleger', 'Bild als essbarer Druck', this.aufleger(), this.k.aufleger.aktiv ? 1 : 0),
+      motive: () => this.abschnitt('motive', 'Motive aus Fondant', this.motive(), this.k.symbole.length),
+      preis: () => (kosten.daten.einstellungen.preisAnzeigen ? this.abschnitt('preis', 'So setzt sich der Preis zusammen', [this.preisDetails()]) : null),
+      lieferung: () => this.abschnitt('lieferung', 'Termin & Lieferung', this.lieferung(), this.k.bestellung.lieferung || this.k.bestellung.termin ? 1 : 0),
+      anfrage: () => this.abschnitt('anfrage', 'Anfrage senden', this.anfrage()),
+    };
+    this.preisListe = null;
+    const s = SCHRITTE[this.schritt];
     this.host.replaceChildren(
-      h('header', { class: 'kopf' }, h('h1', {}, 'Wunschtorte gestalten'), h('p', {}, 'Vorlage wählen und anpassen. Tipp: Klick auf einen Teil der Torte öffnet die passende Einstellung.')),
-      this.abschnitt('themen', 'Vorlagen', this.themen()),
-      this.abschnitt('form', 'Form & Größe', this.form()),
-      this.abschnitt('ueberzug', 'Teig, Füllung & Überzug', this.ueberzug()),
-      ...(kosten.daten.einstellungen.allergieOptionen.some((o) => o.aktiv)
-        ? [this.abschnitt('allergien', 'Allergien & Ernährung', this.allergien(), this.k.allergien.length)]
-        : []),
-      this.abschnitt('rand', 'Bordüren & Drip', this.rand()),
-      this.abschnitt('schrift', 'Schrift, Namen & Zahlen', this.schrift(), this.k.schrift.length),
-      this.abschnitt('aufleger', 'Motive & Fotodruck', this.aufleger(), this.k.aufleger.aktiv ? 1 : 0),
-      this.abschnitt('motive', 'Motive', this.motive(), this.k.symbole.length),
-      this.abschnitt('deko', 'Deko & Streusel', this.deko(), this.k.topper.length + (this.k.streusel.typ !== 'keine' ? 1 : 0)),
-      this.abschnitt('platte', 'Tortenplatte', this.platte()),
-      this.abschnitt('lieferung', 'Termin & Lieferung', this.lieferung(), this.k.bestellung.lieferung || this.k.bestellung.termin ? 1 : 0),
-      ...(kosten.daten.einstellungen.anfrageEmail.trim() ? [this.abschnitt('anfrage', 'Anfrage senden', this.anfrage())] : []),
-      // ganz unten und zugeklappt: nur für Kunden, die sonst nichts Passendes finden
-      this.abschnitt('wunsch', 'Nichts Passendes gefunden? Torte beschreiben', [this.wunschAssistent()]),
-      this.fuss(),
-      ...(this.preisLeiste() ?? []),
+      this.kopf(),
+      h('div', { class: 'schritt-inhalt' }, ...s.abschnitte.map((id) => bau[id]()), s.id === 'anfrage' ? this.fuss() : null),
+      this.leiste(),
     );
-    this.host.scrollTop = scroll;
+    const neu = this.host.querySelector('.schritt-inhalt')!;
+    neu.scrollTop = scroll;
+    if (fokus) this.host.querySelector<HTMLElement>(`[data-fokus="${fokus}"]`)?.focus({ preventScroll: true });
+    const reiter = this.host.querySelector<HTMLElement>('.schritte [aria-current]');
+    if (reiter?.parentElement) reiter.parentElement.scrollLeft = reiter.offsetLeft - (reiter.parentElement.clientWidth - reiter.offsetWidth) / 2;
+    this.aktionen.anschneiden(this.angeschnitten);
+  }
+
+  /** Marke, Werkzeuge und die Schritte. */
+  private kopf(): HTMLElement {
+    const werkzeug = (name: string, pfad: string, klick: () => void, aktiv: boolean, gedrueckt?: boolean) => {
+      const b = h('button', { type: 'button', class: 'werkzeug', 'aria-label': name, title: name, 'data-fokus': name, 'aria-pressed': gedrueckt === undefined ? undefined : String(gedrueckt) }, linie(pfad));
+      b.disabled = !aktiv;
+      b.addEventListener('click', klick);
+      return b;
+    };
+    const schritte = h('nav', { class: 'schritte', 'aria-label': 'Schritte' });
+    SCHRITTE.forEach((x, i) => {
+      const b = h('button', { type: 'button', 'data-fokus': `schritt-${x.id}`, 'aria-current': i === this.schritt ? 'step' : undefined, class: i < this.schritt ? 'fertig' : '' }, x.name);
+      b.addEventListener('click', () => this.geheZu(i));
+      schritte.append(b);
+    });
+    return h(
+      'header',
+      { class: 'panel-kopf' },
+      h(
+        'div',
+        { class: 'panel-zeile' },
+        h('a', { href: '#start', class: 'marke', 'aria-label': 'Leckermailchen, zur Startseite' }, 'Leckermailchen'),
+        this.aktionen.hat3d ? this.schnittTaste() : null,
+        werkzeug('Rückgängig', 'M9 7 4.500 11.500 9 16M5 11.500h9a5 5 0 0 1 0 10h-2', () => this.store.rueckgaengig(), this.store.kannZurueck),
+        werkzeug('Wiederholen', 'M15 7l4.500 4.500L15 16M19 11.500h-9a5 5 0 0 0 0 10h2', () => this.store.wiederholen(), this.store.kannVor),
+      ),
+      schritte,
+    );
+  }
+
+  private schnittTaste(): HTMLElement {
+    const b = h('button', { type: 'button', class: 'werkzeug breit', 'aria-pressed': String(this.angeschnitten), 'data-fokus': 'anschneiden' }, linie('M3 11.5 14.500 5C18.500 6 21 8.500 21 11.500V19H3zM3 11.500h18M3 15.200h18'), 'Anschneiden');
+    b.addEventListener('click', () => {
+      this.schnittVonHand = !this.angeschnitten;
+      this.render();
+    });
+    return b;
+  }
+
+  /** Bleibt unten sichtbar: Preis und der nächste Schritt. */
+  private leiste(): HTMLElement {
+    const letzter = this.schritt === SCHRITTE.length - 1;
+    const weiter = letzter
+      ? knopf(kosten.daten.einstellungen.anfrageEmail.trim() ? 'Anfrage senden' : 'Anfrage kopieren', () => this.absenden(), 'haupt gross')
+      : knopf(`Weiter: ${SCHRITTE[this.schritt + 1].name}`, () => this.geheZu(this.schritt + 1), 'haupt gross');
+    weiter.dataset.fokus = 'weiter';
+    this.preisEl = kosten.daten.einstellungen.preisAnzeigen ? h('div', { class: 'preis', 'aria-live': 'polite' }) : null;
+    this.preisAktualisieren();
+    return h('div', { class: 'leiste' }, this.preisEl, weiter);
   }
 
   /** Öffnet den Abschnitt zu einem angeklickten Teil der Torte und hebt das Bedienelement hervor. */
   springeZu(z: BedienZiel): void {
     if (z.etage !== undefined) this.store.aktiveEtage = Math.min(z.etage, this.k.etagen.length - 1);
     this.offen.add(z.abschnitt);
+    const i = SCHRITTE.findIndex((x) => (x.abschnitte as readonly string[]).includes(z.abschnitt));
+    if (i >= 0 && i !== this.schritt) {
+      this.schritt = i;
+      this.schnittVonHand = null;
+    }
     this.render();
     const sektion = this.host.querySelector<HTMLElement>(`[data-abschnitt="${z.abschnitt}"]`);
     if (!sektion) return;
@@ -135,13 +234,13 @@ export class Panel {
   private themen(): Node[] {
     const raster = h('div', { class: 'themen' });
     for (const thema of archiv.themen) {
-      const farben = [thema.konfig.etagen[0].farbe, ...thema.konfig.symbole.map((s) => s.farbe), ...thema.konfig.schrift.map((s) => s.farbe)].slice(0, 4);
+      const bild = vorlagenBild(thema.id);
       const karte = h(
         'button',
-        { type: 'button', class: `thema${this.k.thema === thema.id ? ' aktiv' : ''}`, title: thema.beschreibung },
-        h('span', { class: 'thema-farben' }, ...farben.map((f) => h('i', { style: `background:${f}` }))),
+        { type: 'button', class: `thema${this.k.thema === thema.id ? ' aktiv' : ''}`, title: thema.beschreibung, 'aria-pressed': String(this.k.thema === thema.id), 'data-fokus': `thema-${thema.id}` },
+        bild ? h('img', { src: bild, alt: '', width: 420, height: 420, loading: 'lazy' }) : null,
         h('strong', {}, thema.name),
-        h('small', {}, thema.anlass),
+        kosten.daten.einstellungen.preisAnzeigen ? h('small', {}, `ca. ${Math.round(berechne(thema.konfig, kosten.daten).preis)} €`) : h('small', {}, thema.anlass),
       );
       karte.addEventListener('click', () => {
         this.store.ersetzen(thema.konfig);
@@ -249,14 +348,11 @@ export class Panel {
         eingabe.focus();
         return;
       }
-      const flaeche = flaecheJePortion(kosten.daten.einstellungen.portionFlaeche, portion.value as 'normal' | 'klein');
-      const durchmesser = groesseFuerGaeste(gaeste, flaeche, formFlaeche(this.k.form));
       this.store.aktiveEtage = 0;
       this.umbau((k) => {
-        k.bestellung.gaeste = gaeste;
         k.bestellung.portion = portion.value as 'normal' | 'klein';
-        const vorlage = k.etagen[k.etagen.length - 1];
-        k.etagen = durchmesser.map((d, i) => ({ ...kopie(k.etagen[i] ?? vorlage), durchmesser: d }));
+        k.etagen = fuerGaeste(k, gaeste, kosten.daten).etagen;
+        k.bestellung.gaeste = gaeste;
       });
     };
     eingabe.addEventListener('keydown', (e) => e.key === 'Enter' && vorschlagen());
@@ -337,7 +433,6 @@ export class Panel {
         'text',
       ),
       farbwahl('Farbe des Kuchens', this.etage.farbe, (hex) => this.setze((k) => (k.etagen[i].farbe = hex))),
-      ...this.rezeptWahl(i),
     ].filter((n): n is HTMLElement => n !== null);
   }
 
@@ -404,14 +499,40 @@ export class Panel {
     return h('div', { class: 'feld' }, h('span', { class: 'feld-name' }, `Motiv wählen (${motivGalerie.length + katalog.length} Motive)`), filter, raster);
   }
 
-  private rezeptWahl(i: number): HTMLElement[] {
+  /* ---------- Teig & Füllung ---------- */
+
+  private geschmack(): Node[] {
+    const i = this.store.aktiveEtage;
     const rezepte = kosten.daten.rezepte;
-    const teige = rezepte.filter((r) => r.art === 'teig').map((r) => ({ id: r.id, name: r.name }));
-    const fuellungen = [...rezepte.filter((r) => r.art === 'fuellung').map((r) => ({ id: r.id, name: r.name })), { id: 'keine', name: 'Ohne Füllung' }];
-    const liste: HTMLElement[] = [];
-    if (teige.length) liste.push(auswahl('Teig', this.etage.teig, teige, (id) => this.setze((k) => (k.etagen[i].teig = id))));
-    liste.push(auswahl('Füllung', this.etage.fuellung, fuellungen, (id) => this.setze((k) => (k.etagen[i].fuellung = id))));
-    return liste;
+    const e = this.etage;
+    const grund = berechne(this.k, kosten.daten).preis;
+    // Aufpreis jeder Sorte gegenüber der aktuellen Wahl
+    const kachelListe = (titel: string, wert: string, farben: Record<string, string>, ersatz: string, sorten: Array<{ id: string; name: string }>, setze: (e: EtageKonfig, id: string) => void) => {
+      const raster = h('div', { class: 'sorten', role: 'radiogroup', 'aria-label': titel });
+      for (const r of sorten) {
+        const probe = kopie(this.k);
+        setze(probe.etagen[i], r.id);
+        const d = Math.round(berechne(probe, kosten.daten).preis - grund);
+        const b = h(
+          'button',
+          { type: 'button', class: `sorte${r.id === wert ? ' aktiv' : ''}`, role: 'radio', 'aria-checked': String(r.id === wert), 'data-fokus': `sorte-${r.id}` },
+          h('i', { style: `--ton:${r.id === 'keine' ? 'transparent' : (farben[r.id] ?? ersatz)}` }),
+          h('span', {}, r.name),
+          kosten.daten.einstellungen.preisAnzeigen && r.id !== wert ? h('small', {}, d === 0 ? 'gleicher Preis' : `${d > 0 ? '+' : '−'} ${Math.abs(d)} €`) : null,
+        );
+        b.addEventListener('click', () => this.umbau((k) => setze(k.etagen[i], r.id)));
+        raster.append(b);
+      }
+      return h('div', { class: 'feld' }, h('span', { class: 'feld-name' }, titel), raster);
+    };
+    const teige = rezepte.filter((r) => r.art === 'teig');
+    const fuellungen = [...rezepte.filter((r) => r.art === 'fuellung'), { id: 'keine', name: 'Ohne Füllung' }];
+    return [
+      this.etagenLeiste(),
+      teige.length ? kachelListe('Teig', e.teig, TEIG_FARBEN, '#efcd86', teige, (x, id) => (x.teig = id)) : null,
+      kachelListe('Füllung', e.fuellung, FUELLUNG_FARBEN, '#fbf1d8', fuellungen, (x, id) => (x.fuellung = id)),
+      this.aktionen.hat3d ? h('p', { class: 'hinweis' }, 'Die Torte ist angeschnitten, damit du Teig und Füllung siehst. Mit „Anschneiden“ oben zeigst du sie wieder ganz.') : null,
+    ].filter((n): n is HTMLElement => n !== null);
   }
 
   /* ---------- Bordüren & Drip ---------- */
@@ -690,7 +811,7 @@ export class Panel {
     ];
     const teile: Node[] = [
       ...this.k.topper.map((t, i) => this.topperKarte(t, i)),
-      h('div', { class: 'knopfreihe' }, knopf('+ Deko hinzufügen', () => this.umbau((k) => k.topper.push(neuerTopper())))),
+      h('div', { class: 'knopfreihe' }, knopf('+ Deko hinzufügen', () => this.umbau((k) => k.topper.push(neuerTopper()))), knopf('Neu verteilen', () => this.setze((k) => (k.seed = (k.seed % 9973) + 1)))),
       h('hr', {}),
       anker(auswahl('Streusel & Rand', s.typ, archiv.streusel, (id) => this.umbau((k) => (k.streusel.typ = id))), 'streusel'),
     ];
@@ -704,7 +825,7 @@ export class Panel {
     return teile;
   }
 
-  /* ---------- Platte & Fuß ---------- */
+  /* ---------- Platte, Preis & Fuß ---------- */
 
   private platte(): Node[] {
     return [auswahl('Tortenplatte', this.k.platte.typ, archiv.platten, (id) => this.setze((k) => (k.platte.typ = id)))];
@@ -712,25 +833,37 @@ export class Panel {
 
   private preisAktualisieren(): void {
     this.gaesteHinweisAktualisieren();
+    this.host.querySelectorAll<HTMLButtonElement>('.werkzeug[data-fokus="Rückgängig"]').forEach((b) => (b.disabled = !this.store.kannZurueck));
+    this.host.querySelectorAll<HTMLButtonElement>('.werkzeug[data-fokus="Wiederholen"]').forEach((b) => (b.disabled = !this.store.kannVor));
     if (!this.preisEl) return;
+    const kalk = berechne(this.k, kosten.daten);
+    const vorher = this.letzterPreis;
+    const d = kalk.preis - vorher;
+    this.letzterPreis = kalk.preis;
+    const zusatz = vorher && Math.abs(d) >= 0.05 ? h('span', { class: `preis-sprung${d < 0 ? ' weniger' : ''}`, 'aria-hidden': 'true' }, `${d > 0 ? '+' : '−'} ${euro(Math.abs(d))}`) : null;
+    this.preisEl.replaceChildren(
+      h('strong', { class: 'preis-wert' }, `ca. ${euro(kalk.preis)}`, zusatz),
+      h('span', { class: 'preis-info' }, `für ${kalk.portionen} Stück, je ${euro(kalk.preis / kalk.portionen)}`),
+    );
+    this.preisListeFuellen();
+  }
+
+  /** Aufteilung des Endpreises auf verständliche Gruppen (Summe = angezeigter Preis). */
+  private preisDetails(): HTMLElement {
+    this.preisListe = h('dl', { class: 'preis-details' });
+    this.preisListeFuellen();
+    return this.preisListe;
+  }
+
+  private preisListeFuellen(): void {
+    if (!this.preisListe) return;
     const e = kosten.daten.einstellungen;
     const kalk = berechne(this.k, kosten.daten);
-    this.preisEl.replaceChildren(
-      h('span', { class: 'preis-titel' }, 'Richtpreis'),
-      h('strong', { class: 'preis-wert' }, `ca. ${euro(kalk.preis)}`),
-      h(
-        'span',
-        { class: 'preis-info' },
-        [
-          `für ca. ${kalk.portionen} Stück`,
-          this.k.allergien.length ? 'inkl. Sonderwünsche' : '',
-          kalk.eilProzent ? `inkl. ${kalk.eilProzent} % Eilzuschlag` : '',
-          kalk.lieferung ? `inkl. Lieferung${kalk.aufbau ? ' & Aufbau' : ''}` : '',
-          `inkl. ${e.mwst.toString().replace('.', ',')} % MwSt.`,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      ),
+    const teile = preisAufteilung(kalk, kosten.daten);
+    const groesster = Math.max(...teile.map((t) => t.betrag));
+    this.preisListe.replaceChildren(
+      ...teile.map((t) => h('div', { style: `--anteil:${(t.betrag / groesster) * 100}%` }, h('dt', {}, t.id === 'eil' ? `${t.name} (${kalk.eilProzent} %)` : t.name), h('dd', {}, euro(t.betrag)))),
+      h('div', { class: 'summe' }, h('dt', {}, `Richtpreis inkl. ${e.mwst.toString().replace('.', ',')} % MwSt.`), h('dd', {}, euro(kalk.preis))),
     );
   }
 
@@ -805,23 +938,36 @@ export class Panel {
     return teile;
   }
 
+  private anfrageMeldung = '';
+
+  private absenden(): void {
+    anfrageZaehlen(this.k);
+    if (kosten.daten.einstellungen.anfrageEmail.trim()) {
+      void anfrageSenden(this.k, this.wunsch);
+      return;
+    }
+    void this.kopieren();
+  }
+
+  private async kopieren(): Promise<void> {
+    const ok = await anfrageKopieren(this.k, this.wunsch);
+    this.anfrageMeldung = ok ? 'Kopiert. Füge die Anfrage in eine Nachricht an uns ein.' : 'Kopieren hat nicht geklappt. Nutze „Link teilen“ und schick uns den Link.';
+    this.offen.add('anfrage');
+    this.render();
+    this.host.querySelector('.anfrage-meldung')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
   private anfrage(): Node[] {
-    const text = h('textarea', { rows: 4, placeholder: 'z. B. Lieblingsfarben, Figur, Thema, Allergien, Anzahl Gäste …' });
+    const mail = kosten.daten.einstellungen.anfrageEmail.trim();
+    const text = h('textarea', { rows: 4, 'data-fokus': 'wunschtext', placeholder: 'z. B. Lieblingsfarben, Thema, Allergien, Uhrzeit der Feier' });
     text.value = this.wunsch;
     text.addEventListener('input', () => (this.wunsch = text.value));
     return [
-      h('p', { class: 'hinweis' }, 'Dein Wunsch ist nicht dabei? Beschreib ihn uns – wir melden uns mit einem Angebot. Deine aktuelle Torte wird automatisch mitgeschickt.'),
-      feld('Dein Wunsch', text),
-      knopf('Anfrage per E-Mail senden', () => (anfrageZaehlen(this.k), void anfrageSenden(this.k, this.wunsch)), 'haupt'),
-      h('p', { class: 'hinweis' }, 'Öffnet dein E-Mail-Programm. Eigene Fotos bitte dort anhängen.'),
+      feld('Was sollen wir noch wissen?', text),
+      h('p', { class: 'hinweis' }, mail ? 'Deine Torte wird mit allen Angaben und einem Link mitgeschickt. Es öffnet sich dein E-Mail-Programm, eigene Fotos hängst du dort an.' : 'Kopiere die Anfrage und schick sie uns als Nachricht. Sie enthält alle Angaben und einen Link zu deiner Torte.'),
+      mail ? h('div', { class: 'knopfreihe' }, knopf('Stattdessen kopieren', () => void this.kopieren())) : h('span', { hidden: true }),
+      h('p', { class: 'anfrage-meldung', role: 'status', hidden: !this.anfrageMeldung }, this.anfrageMeldung),
     ];
-  }
-
-  /** Bleibt unten im Bedienfeld sichtbar. */
-  private preisLeiste(): HTMLElement[] | null {
-    this.preisEl = kosten.daten.einstellungen.preisAnzeigen ? h('div', { class: 'preis', 'aria-live': 'polite' }) : null;
-    this.preisAktualisieren();
-    return this.preisEl ? [this.preisEl] : null;
   }
 
   private fuss(): HTMLElement {
@@ -831,15 +977,23 @@ export class Panel {
       h(
         'div',
         { class: 'knopfreihe' },
-        knopf('In meinem Raum ansehen (AR)', this.aktionen.ar, 'haupt'),
+        this.aktionen.hat3d ? knopf('In meinem Raum ansehen (AR)', this.aktionen.ar) : null,
         knopf('Link teilen', this.aktionen.teilen),
-        knopf('Bild speichern', this.aktionen.bildSpeichern),
-        knopf('Ansicht zurücksetzen', this.aktionen.ansichtZuruecksetzen),
-        knopf('Neu verteilen', () => this.setze((k) => (k.seed = (k.seed % 9973) + 1))),
+        this.aktionen.hat3d ? knopf('Bild speichern', this.aktionen.bildSpeichern) : null,
       ),
       h('p', { class: 'hinweis' }, 'Vorschau zur Orientierung – Farben und Details der fertigen Torte können leicht abweichen. Der Richtpreis ist unverbindlich.'),
     );
   }
+}
+
+/** Kleines Liniensymbol für die Werkzeugleiste. */
+function linie(pfad: string): SVGSVGElement {
+  const s = svg('0 0 24 24', [{ d: pfad, fill: 'none' }]);
+  s.querySelector('path')!.setAttribute('stroke', 'currentColor');
+  s.querySelector('path')!.setAttribute('stroke-width', '1.8');
+  s.querySelector('path')!.setAttribute('stroke-linecap', 'round');
+  s.querySelector('path')!.setAttribute('stroke-linejoin', 'round');
+  return s;
 }
 
 const vorschauen = new Map<string, string>();

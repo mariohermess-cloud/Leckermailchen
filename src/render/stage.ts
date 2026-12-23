@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { BedienZiel, KuchenKonfig } from '../modell/typen';
 import { baueMasse, entsorgeMasse } from './masse';
+import { schneideAn } from './anschnitt';
 import { buildCake, disposeCake, type CakeBuild } from './cakeBuilder';
 
 /**
@@ -38,12 +39,13 @@ export class Stage {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
+    this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     host.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.touchAction = 'none';
 
-    const background = new THREE.Color('#efe9e2');
+    const background = new THREE.Color('#e9e2ec');
     this.scene.background = background;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -69,11 +71,10 @@ export class Stage {
     // table: matches the background, only shows the cake's shadow
     this.ground = new THREE.Mesh(
       new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: background, roughness: 0.95, metalness: 0 }),
+      new THREE.ShadowMaterial({ color: '#3a2140', opacity: 0.16 }),
     );
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
-    this.scene.fog = new THREE.Fog(background, 220, 420);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -120,9 +121,41 @@ export class Stage {
   }
 
   /** Shows the given configuration (rebuild is coalesced to once per frame). */
-  show(config: KuchenKonfig): void {
+  show(config: KuchenKonfig, mitAufbau = false): void {
     this.config = config;
     this.rebuildQueued = true;
+    if (mitAufbau && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.aufbauStart = performance.now();
+  }
+
+  private aufbauStart = 0;
+  private schnitt = false;
+
+  /** Nimmt vorn ein Stück heraus, damit Teig und Füllung sichtbar werden. */
+  anschneiden(an: boolean): void {
+    if (an === this.schnitt) return;
+    this.schnitt = an;
+    this.rebuildQueued = true;
+  }
+
+  /** Beim Wechsel der Vorlage: Etagen setzen sich nacheinander, danach fällt die Deko auf die Torte. */
+  private aufbauBild(): void {
+    if (!this.aufbauStart || !this.cake) return;
+    const t = (performance.now() - this.aufbauStart) / 1000;
+    let deko = 0;
+    let fertig = true;
+    for (const teil of this.cake.group.children) {
+      const z = teil.userData.ziel as BedienZiel | undefined;
+      const koerper = z?.abschnitt === 'ueberzug' || z?.abschnitt === 'rand' || z?.anker === 'band';
+      const start = z?.abschnitt === 'platte' ? 0 : koerper ? 0.06 + (z?.etage ?? 0) * 0.13 : 0.34 + Math.min(deko++, 9) * 0.06;
+      const f = z?.abschnitt === 'platte' ? 1 : Math.min(1, Math.max(0, (t - start) / 0.42));
+      if (f < 1) fertig = false;
+      const weich = 1 - (1 - f) ** 3;
+      teil.userData.y0 ??= teil.position.y;
+      teil.position.y = (teil.userData.y0 as number) + (1 - weich) * (koerper ? 9 : 14);
+      teil.visible = f > 0 || z?.abschnitt === 'platte';
+    }
+    this.dirty = true;
+    if (fertig) this.aufbauStart = 0;
   }
 
   /** Blendet Maßpfeile für den Schriftzug mit dieser uid ein (null = ausblenden). */
@@ -187,6 +220,13 @@ export class Stage {
 
   /** The 3D model of the current cake (built on demand), e.g. for AR export. */
   get torte(): THREE.Group | null {
+    // für AR und Bilder immer die ganze, fertig aufgebaute Torte
+    this.aufbauStart = 0;
+    if (this.schnitt) this.anschneiden(false);
+    this.cake?.group.children.forEach((c) => {
+      if (c.userData.y0 !== undefined) c.position.y = c.userData.y0 as number;
+      c.visible = true;
+    });
     if (this.rebuildQueued && this.config) {
       this.rebuildQueued = false;
       this.rebuild();
@@ -196,6 +236,7 @@ export class Stage {
 
   /** PNG of the current view. */
   snapshot(): string {
+    this.aufbauStart = 0;
     this.render();
     return this.renderer.domElement.toDataURL('image/png');
   }
@@ -227,6 +268,7 @@ export class Stage {
       disposeCake(this.cake.group);
     }
     this.cake = buildCake(this.config, () => (this.rebuildQueued = true));
+    if (this.schnitt) schneideAn(this.cake, this.config);
     this.scene.add(this.cake.group);
     this.frame(this.cake);
     this.aktualisiereMasse();
@@ -298,6 +340,7 @@ export class Stage {
       this.rebuildQueued = false;
       this.rebuild();
     }
+    this.aufbauBild();
     this.controls.update();
     if (this.dirty) this.render();
   }
