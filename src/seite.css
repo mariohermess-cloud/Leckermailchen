@@ -50,15 +50,27 @@ body { margin: 0; font: 400 1.125rem/1.5 var(--schrift); color: var(--beere); ba
 .held > *, .weg > * { pointer-events: auto; }
 .held { display: grid; align-content: center; gap: clamp(22px, 4svh, 44px); padding: 84px clamp(16px, 4vw, 56px) 28px; max-width: min(47vw, 700px); box-sizing: content-box; will-change: transform, opacity; }
 .held-text { pointer-events: none; }
-.held h1 { font-weight: 300; font-size: clamp(2.6rem, 1.2rem + 4.6vw, 5.6rem); line-height: 0.98; letter-spacing: -0.025em !important; }
+.held h1 { font-weight: 300; font-size: clamp(2.6rem, min(1.2rem + 4.6vw, 10svh), 5.6rem); line-height: 0.98; letter-spacing: -0.025em !important; }
 .held-text p { margin-top: 18px !important; font-size: 1.3rem; color: var(--beere-leise); max-width: 34ch; }
-.held-wahl { display: grid; gap: 18px; max-width: 480px; }
-.stile { display: flex; gap: 6px; margin-left: -8px; }
-.stil { position: relative; flex: 0 0 auto; width: 84px; padding: 0 0 6px; border: 0; background: none; cursor: pointer; font: 500 0.95rem/1.1 var(--schrift); color: var(--beere-leise); }
+.held-wahl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; max-width: 480px; }
+.stil-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -8px; }
+.stil-kopf p { display: flex; align-items: baseline; gap: 0 10px; min-width: 0; white-space: nowrap; }
+.stil-kopf strong { font: 400 1.5rem/1.2 var(--schmuck); overflow: hidden; text-overflow: ellipsis; text-wrap: nowrap; }
+.stil-kopf span { color: var(--beere-leise); font-size: 0.98rem; font-variant-numeric: tabular-nums; }
+.stil-tasten { display: flex; flex: 0 0 auto; }
+.stil-tasten button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--beere); cursor: pointer; }
+.stil-tasten button:hover { background: rgb(53 25 58 / 0.08); }
+.stil-tasten svg { width: 24px; height: 24px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.stil-tasten .start { fill: currentColor; display: none; }
+.stil-tasten .steht .start { display: inline; }
+.stil-tasten .steht .pause { display: none; }
+.standbild { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.stile { position: relative; display: flex; gap: 6px; margin: 0 -8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 4px 24px 2px; -webkit-mask: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.stile::-webkit-scrollbar { display: none; }
+.stil { position: relative; flex: 0 0 auto; width: 84px; padding: 0 0 6px; border: 0; background: none; cursor: pointer; }
 .stil img { width: 78px; height: 78px; display: block; margin: 0 auto 4px; transition: transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .stil:hover img { transform: translateY(-3px); }
-.stil[aria-checked='true'] { color: var(--beere); font-weight: 650; }
-.stil[aria-checked='true']::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: 0; height: 3px; border-radius: 2px; background: var(--petrol); }
+.stil[aria-checked='true']::after { content: ''; position: absolute; left: 18px; right: 18px; top: calc(100% - 3px); height: 3px; border-radius: 2px; background: var(--petrol); }
 .gaeste-regler { display: grid; gap: 6px; }
 .gaeste-regler span { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
 .gaeste-regler output { font: 400 1.9rem/1 var(--schmuck); font-variant-numeric: lining-nums tabular-nums; }
@@ -177,9 +189,13 @@ body { margin: 0; font: 400 1.125rem/1.5 var(--schrift); color: var(--beere); ba
   .held h1 { font-size: clamp(2.2rem, 10.4vw, 4.4rem); max-width: 11em; }
   .held-text p { display: none; }
   .held-wahl { max-width: none; gap: 10px; }
-  .stile { margin: 0 -16px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; justify-content: safe center; }
-  .stil { width: 72px; font-size: 0.9rem; }
-  .stil img { width: 58px; height: 58px; }
+  .stile { margin: 0 -16px; padding: 0 10px; }
+  .stil-kopf { margin-bottom: -4px; }
+  .stil-kopf p { display: block; }
+  .stil-kopf strong { font-size: 1.3rem; display: block; }
+  .stil { width: 72px; }
+  .stil img { width: 66px; height: 66px; }
+  @media (max-height: 700px) { .stil { width: 62px; } .stil img { width: 56px; height: 56px; } }
   .held-preis strong { font-size: 2.3rem; }
   .held-preis .taste { padding: 0 18px 1px; }
   #ersatzbild { left: 50%; right: auto; top: 43%; width: min(74vw, 42svh); transform: translate(-50%, -50%); }

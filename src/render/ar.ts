@@ -124,8 +124,22 @@ export function exportKopie(torte: THREE.Object3D): THREE.Group {
         wurzel.add(new THREE.Mesh(geo, mat));
       }
     } else {
-      const geo = mergeVertices(mesh.geometry.clone().applyMatrix4(lokal), 1e-4);
-      wurzel.add(new THREE.Mesh(geo, exportMaterial(material)));
+      const roh = mesh.geometry.clone().applyMatrix4(lokal);
+      // Früchte tragen ihre Farben an den Eckpunkten; hier zählt die Grundfarbe, Nüsschen werden ein eigenes Teil
+      if (material.vertexColors) roh.deleteAttribute('color');
+      const akzent = mesh.geometry.userData.akzent as { ab: number; farbe: string } | undefined;
+      if (!akzent) {
+        wurzel.add(new THREE.Mesh(mergeVertices(roh, 1e-4), exportMaterial(material)));
+        return;
+      }
+      const teil = (von: number, bis: number) => {
+        const g = new THREE.BufferGeometry();
+        for (const name of ['position', 'normal']) g.setAttribute(name, new THREE.BufferAttribute((roh.getAttribute(name).array as Float32Array).slice(von * 3, bis * 3), 3));
+        return mergeVertices(g, 1e-4);
+      };
+      const kerne = exportMaterial(material).clone();
+      kerne.color.set(akzent.farbe);
+      wurzel.add(new THREE.Mesh(teil(0, akzent.ab), exportMaterial(material)), new THREE.Mesh(teil(akzent.ab, roh.getAttribute('position').count), kerne));
     }
   });
   wurzel.scale.setScalar(0.01); // cm → m

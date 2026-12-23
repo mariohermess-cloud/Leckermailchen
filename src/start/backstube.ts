@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { archiv, finde } from '../archiv';
 import type { KuchenKonfig } from '../modell/typen';
 import { querschnitt, schnittFlaeche, stueckEbenen, zeichneKrume } from '../render/anschnitt';
 import { buildCake, disposeCake, type CakeBuild } from '../render/cakeBuilder';
 import { buildDrip, DRIP_THICKNESS } from '../render/drip';
+import { lichtUmgebung } from '../render/licht';
 import { coatingMaterial, dripMaterial } from '../render/materials';
 import { makeOutline, scaleOutline } from '../render/outline';
 import { makeDollop } from '../render/piping';
@@ -29,6 +29,14 @@ const STAPEL = BODEN * 3 + CREME * 2;
 /** Winkel (Welt), an dem Palette und Spritztüte arbeiten */
 const K = 0.62;
 const TUPFEN = 24;
+const DOTTER = 1.72;
+/** Bahn des Schneebesens in der Schüssel */
+const BAHN = 4.03;
+/** Die erste Runde des Besens hängt am Scrollen: Sie reißt ein Eigelb nach dem anderen auf. */
+const RUNDE = [0.2, 0.38] as const;
+const BESEN0 = 0.35;
+const dotterWinkel = (i: number) => BESEN0 + ((i + 0.62) / 3) * TAU;
+const dotterBruch = (i: number) => RUNDE[0] + ((i + 0.62) / 3 - 0.075) * (RUNDE[1] - RUNDE[0]);
 const HUELLE = '#f3e8dd';
 const GLASUR = '#3b1d12';
 const TAU = Math.PI * 2;
@@ -119,7 +127,7 @@ function spirale(farbe: string): { mesh: THREE.Mesh; zeige: (t: number) => { x: 
   const rad = 0.72;
   const windungen = (R - 0.95) / abstand;
   const seg = 760;
-  const m = 10;
+  const m = 18;
   const punkt = (t: number) => {
     const u = Math.sqrt(t) * windungen;
     return { x: Math.sin(u * TAU) * u * abstand, z: Math.cos(u * TAU) * u * abstand, u };
@@ -138,10 +146,11 @@ function spirale(farbe: string): { mesh: THREE.Mesh; zeige: (t: number) => { x: 
     const dick = rad * (1 + 0.045 * Math.sin(i * 0.9) + 0.03 * Math.sin(i * 0.37)) * Math.min(1, 0.4 + i / 20) * Math.min(1, 0.35 + (seg - i) / 14);
     for (let j = 0; j < m; j++) {
       const a = (j / m) * TAU;
+      const rippe = 1 + 0.085 * Math.cos(a * 6 + i * 0.035);
       const k = (i * m + j) * 3;
-      pos[k] = p.x + -tz * Math.cos(a) * dick;
-      pos[k + 1] = rad * 0.86 + Math.sin(a) * dick * 0.92;
-      pos[k + 2] = p.z + tx * Math.cos(a) * dick;
+      pos[k] = p.x + -tz * Math.cos(a) * dick * rippe;
+      pos[k + 1] = rad * 0.86 + Math.sin(a) * dick * rippe * 0.92;
+      pos[k + 2] = p.z + tx * Math.cos(a) * dick * rippe;
       if (i < seg) {
         const b = i * m + ((j + 1) % m);
         const c = i * m + j;
@@ -153,7 +162,7 @@ function spirale(farbe: string): { mesh: THREE.Mesh; zeige: (t: number) => { x: 
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: farbe, roughness: 0.48, sheen: 0.4, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: farbe, roughness: 0.4, clearcoat: 0.25, clearcoatRoughness: 0.35, sheen: 0.4, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide }));
   return {
     mesh,
     zeige: (t) => {
@@ -183,6 +192,10 @@ export class Backstube {
   private readonly schuessel = new THREE.Group();
   private readonly besen = new THREE.Group();
   private readonly dotter: THREE.Mesh[] = [];
+  private readonly eiklar: THREE.Mesh[] = [];
+  /** Teigfaden, der beim Herausheben vom Besen läuft */
+  private readonly faden = new Strahl(undefined, 0.34);
+  private ruehrPhase = 0;
   private readonly mehl: THREE.Points;
   private readonly teig1 = teigFlaeche(9.6);
   private readonly teig2 = teigFlaeche(R);
@@ -198,6 +211,10 @@ export class Backstube {
   private readonly dessertteller: THREE.Mesh;
   private readonly palette = new THREE.Group();
   private readonly tuete = new THREE.Group();
+  private readonly kanne = new THREE.Group();
+  private readonly messer = new THREE.Group();
+  /** Glasurstrahl aus dem Kännchen */
+  private readonly guesse = new Strahl(new THREE.Color(GLASUR), 0.62);
   private readonly dampf: THREE.Sprite[] = [];
   private readonly tupfen: THREE.Object3D[] = [];
   private readonly beeren: Array<{ o: THREE.Object3D; y: number; start: number }> = [];
@@ -230,10 +247,8 @@ export class Backstube {
     this.renderer.localClippingEnabled = true;
     this.renderer.setClearColor(0, 0);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+    this.scene.environment = lichtUmgebung(this.renderer);
     this.scene.environmentIntensity = 0.66;
-    pmrem.dispose();
 
     this.key.position.set(-26, 42, 24);
     this.key.castShadow = true;
@@ -293,7 +308,7 @@ export class Backstube {
     this.teig1.mesh.position.y = 5.9;
     this.schuessel.add(aussen, innen, this.teig1.mesh);
 
-    const stahl = new THREE.MeshStandardMaterial({ color: '#dfe1e6', metalness: 1, roughness: 0.18, envMapIntensity: 1.7 });
+    const stahl = new THREE.MeshStandardMaterial({ color: '#dfe1e6', metalness: 1, roughness: 0.18, envMapIntensity: 2.4 });
     for (let i = 0; i < 6; i++) {
       const pts: THREE.Vector3[] = [];
       for (let j = 0; j <= 24; j++) {
@@ -305,21 +320,35 @@ export class Backstube {
       draht.rotation.y = (i / 6) * Math.PI;
       this.besen.add(draht);
     }
-    const griff = new THREE.Mesh(lathe(weich([[0, 8.7], [0.62, 8.75], [0.72, 9.4], [0.62, 10.8], [0.84, 14], [0.78, 17.4], [0.5, 18.2], [0, 18.3]], 40), 32), stahl);
-    this.besen.add(griff);
+    const griff = new THREE.Mesh(lathe(weich([[0, 8.7], [0.62, 8.75], [0.72, 9.4], [0.62, 10.8], [0.84, 14], [0.78, 17.4], [0.5, 18.2], [0, 18.3]], 40), 32), new THREE.MeshPhysicalMaterial({ color: '#b07a48', roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25 }));
+    const huelse = new THREE.Mesh(lathe([[0.5, 8.5], [0.74, 8.5], [0.8, 8.7], [0.8, 10.1], [0.72, 10.3]], 32), stahl);
+    this.besen.add(griff, huelse);
     this.schuessel.add(this.besen);
 
-    const gelb = new THREE.MeshPhysicalMaterial({ color: '#f39a12', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
+    // Eigelb: pralle Kuppel, darunter ein glasiger Rand Eiklar
+    const gelb = new THREE.MeshPhysicalMaterial({ color: '#f59a0c', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04, emissive: '#7a2e00', emissiveIntensity: 0.22, sheen: 0.3, sheenColor: new THREE.Color('#ffd27a') });
+    const klar = new THREE.MeshPhysicalMaterial({ color: '#f2dc9c', roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.34, depthWrite: false });
     for (let i = 0; i < 3; i++) {
-      const d = new THREE.Mesh(new THREE.SphereGeometry(1.45, 32, 20).scale(1, 0.62, 1), gelb);
+      const d = new THREE.Mesh(new THREE.SphereGeometry(DOTTER, 40, 26).scale(1, 0.66, 1), gelb);
+      const e = new THREE.SphereGeometry(1, 48, 12, 0, TAU, 0, Math.PI / 2);
+      const p = e.getAttribute('position');
+      for (let k = 0; k < p.count; k++) {
+        const a = Math.atan2(p.getX(k), p.getZ(k));
+        const w = 2.75 * (1 + 0.1 * Math.sin(a * 2 + i) + 0.07 * Math.sin(a * 3 + i * 2) + 0.04 * Math.sin(a * 5));
+        p.setXYZ(k, p.getX(k) * w, p.getY(k) * 0.34, p.getZ(k) * w);
+      }
+      e.computeVertexNormals();
+      const weiss = new THREE.Mesh(e, klar);
       this.dotter.push(d);
-      this.schuessel.add(d);
+      this.eiklar.push(weiss);
+      this.schuessel.add(d, weiss);
     }
+    this.schuessel.add(this.faden.mesh);
     this.scene.add(this.schuessel);
   }
 
   private baueMehl(): THREE.Points {
-    const n = 420;
+    const n = 1100;
     const rng = mulberry32(8);
     const p = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
@@ -333,7 +362,7 @@ export class Backstube {
       transparent: true,
       depthWrite: false,
       uniforms: { uZeit: { value: 0 }, uAlpha: { value: 0 }, uGroesse: { value: 1 } },
-      vertexShader: `uniform float uZeit,uGroesse; varying float vA; void main(){ float f=fract(position.y+uZeit*0.85); vec3 q=vec3(position.x*(.75+f*.45)-2.6, 21.0-15.0*f*f, position.z*(.75+f*.45)-1.0); vA=smoothstep(0.,.1,f)*smoothstep(1.,.93,f); vec4 mv=modelViewMatrix*vec4(q,1.); gl_Position=projectionMatrix*mv; gl_PointSize=uGroesse*(.6+fract(position.y*37.)*1.1)/-mv.z; }`,
+      vertexShader: `uniform float uZeit,uGroesse; varying float vA; void main(){ float f=fract(position.y+uZeit*0.85); vec3 q=vec3(position.x*(.75+f*.45)-2.6, 21.0-15.0*f*f, position.z*(.75+f*.45)-1.0); vA=smoothstep(0.,.1,f)*smoothstep(1.,.93,f); vec4 mv=modelViewMatrix*vec4(q,1.); gl_Position=projectionMatrix*mv; gl_PointSize=uGroesse*(.28+fract(position.y*37.)*.6)/-mv.z; }`,
       fragmentShader: `uniform float uAlpha; varying float vA; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(1.,.985,.96, smoothstep(.5,.12,d)*vA*uAlpha); }`,
     });
     const pts = new THREE.Points(g, m);
@@ -475,7 +504,31 @@ export class Backstube {
       new THREE.MeshPhysicalMaterial({ color: '#f4eef7', roughness: 0.55, sheen: 0.6, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide }),
     );
     this.tuete.add(tuelle, beutel);
-    this.scene.add(this.palette, this.tuete);
+    // Kännchen mit Schokoladenglasur: Porzellan, Ausguss auf der linken Seite
+    const porzellan = new THREE.MeshPhysicalMaterial({ color: '#f7f2f6', roughness: 0.2, clearcoat: 0.8, clearcoatRoughness: 0.08, side: THREE.DoubleSide });
+    const kanne = lathe(weich([[0, 0], [2.6, 0], [3.5, 1.4], [3.7, 3.4], [3.0, 5.6], [2.7, 6.8], [3.1, 8]], 44), 72);
+    const kp = kanne.getAttribute('position');
+    for (let i = 0; i < kp.count; i++) {
+      const x = kp.getX(i), y = kp.getY(i), z = kp.getZ(i);
+      const w = Math.max(0, -Math.cos(Math.atan2(z, -x) + Math.PI)) ** 10 * smoothstep(5, 8, y);
+      kp.setXYZ(i, x - 1.5 * w, y + 0.35 * w, z * (1 - 0.35 * w));
+    }
+    kanne.computeVertexNormals();
+    const henkel = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[2.8, 6.6, 0], [4.6, 7, 0], [5.5, 5.4, 0], [5, 3.2, 0], [3.5, 2.2, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z))), 40, 0.34, 12), porzellan);
+    const inhalt = new THREE.Mesh(new THREE.CircleGeometry(2.72, 48).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: GLASUR, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }));
+    inhalt.position.y = 6.9;
+    this.kanne.add(new THREE.Mesh(kanne, porzellan), henkel, inhalt);
+    // Messer: lange Klinge, Schneide nach unten, Spitze nach innen (−z)
+    const form = new THREE.Shape();
+    form.moveTo(0, 0);
+    form.lineTo(17.5, 0);
+    form.quadraticCurveTo(20.4, 0.5, 21, 2.5);
+    form.lineTo(0, 2.5);
+    const messer = new THREE.Mesh(new THREE.ExtrudeGeometry(form, { depth: 0.07, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1 }).rotateY(Math.PI / 2), stahl);
+    const heft = new THREE.Mesh(lathe([[0, 0], [0.62, 0], [0.7, 0.5], [0.62, 3], [0.8, 7.4], [0.7, 8.6], [0, 8.8]], 24).scale(0.75, 1, 1.45).rotateX(Math.PI / 2), griff.material);
+    heft.position.set(0, 1.55, 0);
+    this.messer.add(messer, heft);
+    this.scene.add(this.palette, this.tuete, this.kanne, this.messer, this.guesse.mesh);
   }
 
   private baueDampf(): void {
@@ -498,9 +551,13 @@ export class Backstube {
 
   /* ---------- Fertige Torte im Kopfbereich ---------- */
 
-  zeigeTorte(k: KuchenKonfig, puls = true): void {
+  zeigeTorte(k: KuchenKonfig, puls = true, sofort = false): void {
     this.heldKonfig = k;
     this.bauHeld();
+    if (sofort && this.torte) {
+      this.heldRadius = this.torte.radius;
+      this.heldHoehe = this.torte.height;
+    }
     if (puls) this.heldPuls = 1;
   }
 
@@ -525,9 +582,9 @@ export class Backstube {
   zeichne(T: number, zeit: number, dt: number): void {
     this.heldPuls = Math.max(0, this.heldPuls - dt * 1.7);
     this.setzeHeld(T);
-    this.setzeSchuessel(T, zeit);
+    this.setzeSchuessel(T, zeit, dt);
     this.setzeForm(T, zeit);
-    this.setzeTorte(T);
+    this.setzeTorte(T, zeit);
     this.setzeKamera(T);
     this.renderer.render(this.scene, this.camera);
   }
@@ -545,7 +602,7 @@ export class Backstube {
     this.heldHoehe += (this.torte.height - this.heldHoehe) * 0.1;
   }
 
-  private setzeSchuessel(T: number, zeit: number): void {
+  private setzeSchuessel(T: number, zeit: number, dt: number): void {
     const her = zug(T, -0.62, -0.06);
     const hoch = zug(T, 1.0, 1.24);
     const kipp = zug(T, 1.14, 1.42);
@@ -555,38 +612,70 @@ export class Backstube {
     if (s.visible) {
       s.position.set(46 * (1 - her) - 21 * hoch - 60 * weg, 25 * hoch, 0);
       s.rotation.z = -1.42 * kipp * (1 - weg);
-      const phi = zeit * 2.5;
       const w = this.teig1.werte;
-      const ruehrt = zug(T, 0.02, 0.14) * (1 - zug(T, 0.84, 0.94));
+      const drin = zug(T, 0.15, 0.2);
+      const raus = zug(T, 0.84, 1.0);
+      const laeuft = zug(T, RUNDE[1] - 0.05, RUNDE[1] + 0.04) * (1 - zug(T, 0.82, 0.9));
+      // Nach der ersten Runde rührt der Besen von selbst weiter; beim Zurückscrollen läuft er in die Ausgangslage
+      if (T > RUNDE[1] - 0.05) this.ruehrPhase += dt * 2.7 * laeuft;
+      else {
+        this.ruehrPhase = Math.atan2(Math.sin(this.ruehrPhase), Math.cos(this.ruehrPhase)) * Math.exp(-dt * 9);
+        if (Math.abs(this.ruehrPhase) < 0.002) this.ruehrPhase = 0;
+      }
+      const runde = linear(T, RUNDE[0], RUNDE[1]);
+      const phi = BESEN0 + TAU * runde + this.ruehrPhase;
       w.uZeit.value = zeit;
       w.uPhi.value = phi % TAU;
-      w.uSpur.value = 0.12 + 0.88 * ruehrt;
-      w.uGlatt.value = zug(T, 0.36, 0.86);
+      w.uSpur.value = (0.1 + 0.9 * drin * (0.35 + 0.65 * zug(T, 0.2, 0.26))) * (1 - 0.88 * zug(T, 0.86, 0.97));
+      const mitgedreht = this.ruehrPhase * 0.42;
+      w.uDreh.value = mitgedreht % TAU;
+      w.uGlatt.value = zug(T, 0.4, 0.86);
+      w.uMehl.value.set(zug(T, 0.44, 0.56) * (1 - zug(T, 0.6, 0.8)), 13 * zug(T, 0.5, 0.86) + 0.6 * linear(T, 0.44, 0.5));
       const teig = this.teig1.mesh;
       const leer = zug(T, 1.2, 1.8);
       teig.position.set(3.2 * kipp, 5.9 - 3.6 * leer, 0);
       teig.rotation.z = 0.62 * kipp;
       teig.scale.setScalar(1 - 0.55 * leer);
       teig.visible = leer < 0.98;
-      const raus = zug(T, 0.84, 1.0);
       const b = this.besen;
-      b.visible = raus < 0.99;
-      b.position.set(Math.sin(phi) * 4.0 * (1 - raus), 3.5 + 26 * raus, Math.cos(phi) * 4.0 * (1 - raus));
+      b.visible = raus < 0.99 && drin > 0.01;
+      const bahn = BAHN * (1 - 0.7 * raus);
+      b.position.set(Math.sin(phi) * bahn, 3.5 + 26 * raus * raus + 24 * (1 - drin), Math.cos(phi) * bahn);
       b.rotation.set(Math.cos(phi) * 0.2 * (1 - raus), 0, -Math.sin(phi) * 0.2 * (1 - raus));
-      b.children.forEach((k, i) => i < 6 && (k.rotation.y = (i / 6) * Math.PI + zeit * 7 * (1 - raus)));
+      b.children.forEach((k, i) => i < 6 && (k.rotation.y = (i / 6) * Math.PI + runde * 9 + this.ruehrPhase * 2.6 + 0.05 * Math.sin(zeit * 3)));
       this.dotter.forEach((d, i) => {
-        const a = i * 2.2 + 0.6;
-        const fall = hopser(linear(T, 0.02 + i * 0.035, 0.1 + i * 0.035));
-        const auf = zug(T, 0.2 + i * 0.05, 0.42 + i * 0.05);
-        const dr = a + zeit * 0.5 * zug(T, 0.12, 0.3);
-        d.position.set(Math.sin(dr) * 5.8, 24 - 17.6 * fall - 0.6 * auf, Math.cos(dr) * 5.8);
-        d.scale.set(1 + 0.5 * auf, Math.max(0.001, 1 - auf), 1 + 0.5 * auf);
-        d.visible = auf < 0.98 && T > 0.02 + i * 0.035;
+        const t0 = 0.015 + i * 0.035;
+        const fall = hopser(linear(T, t0, t0 + 0.075));
+        const bruch = dotterBruch(i);
+        const auf = zug(T, bruch, bruch + 0.028);
+        const a = dotterWinkel(i) + mitgedreht;
+        const x = Math.sin(a) * 4.5;
+        const z = Math.cos(a) * 4.5;
+        // Der Besen drückt das Eigelb erst ein und zieht es dann in seine Richtung
+        const zieh = 0.9 * auf;
+        d.position.set(x + Math.cos(a) * zieh, 24 - 17.55 * fall - 0.45 * auf, z - Math.sin(a) * zieh);
+        const wabbel = 0.05 * Math.sin(linear(T, t0 + 0.05, t0 + 0.12) * Math.PI * 4) * (1 - linear(T, t0 + 0.05, t0 + 0.12));
+        d.scale.set((1 + wabbel) * (1 + 0.32 * auf), (1 - wabbel * 1.6) * (1 - 0.97 * auf), (1 + wabbel) * (1 + 0.12 * auf));
+        d.rotation.y = a;
+        d.visible = auf < 0.97 && T > t0;
+        const e = this.eiklar[i];
+        const lauf = zug(T, t0 + 0.05, t0 + 0.11);
+        e.position.set(x, 5.99, z);
+        e.scale.set(0.5 + 0.5 * lauf, lauf * (1 - auf), 0.5 + 0.5 * lauf);
+        e.rotation.y = i * 1.9;
+        e.visible = lauf > 0.02 && auf < 0.98;
+        const wk = dotterWinkel(i);
+        w.uDotter.value[i].set(Math.sin(wk) * 4.5, Math.cos(wk) * 4.5, zug(T, bruch, bruch + 0.02), 9 * Math.max(0, T - bruch) + 26 * Math.max(0, T - RUNDE[1]) ** 1.2);
       });
+      // Zieht sich beim Herausheben als Band in die Schüssel zurück
+      const band = linear(T, 0.86, 0.99);
+      if (band > 0 && band < 1) {
+        this.faden.setze(new THREE.Vector3(b.position.x, b.position.y + 0.15, b.position.z), new THREE.Vector3(b.position.x * 0.9, 5.95, b.position.z * 0.9), clamp(band * 1.9 - 0.9, 0, 1), 1, zeit * 0.6);
+      } else this.faden.mesh.visible = false;
     }
     const mm = this.mehl.material as THREE.ShaderMaterial;
     mm.uniforms.uZeit.value = zeit;
-    mm.uniforms.uAlpha.value = zug(T, 0.14, 0.22) * (1 - zug(T, 0.46, 0.56));
+    mm.uniforms.uAlpha.value = zug(T, 0.4, 0.46) * (1 - zug(T, 0.56, 0.63));
     mm.uniforms.uGroesse.value = this.renderer.domElement.height * 0.62;
     this.mehl.visible = mm.uniforms.uAlpha.value > 0.01;
   }
@@ -603,10 +692,13 @@ export class Backstube {
     const hoehe = stand + 3.7 * auf;
     this.teig2.mesh.position.y = B + hoehe;
     this.teig2.mesh.visible = voll > 0.005 && T < 3.24;
-    this.teig2.mesh.scale.setScalar(1);
+    // Der erste Teig läuft als Pfütze auseinander, bis er den Rand der Form erreicht
+    const breite = lerp(0.2, 1, Math.sqrt(linear(voll, 0, 0.3)));
+    this.teig2.mesh.scale.set(breite, 1, breite);
+    w.uAbfall.value = (stand + 0.1) * (1 - zug(breite, 0.9, 1)) * 1.02;
     w.uZeit.value = zeit;
     w.uRinge.value = zug(T, 1.44, 1.5) * (1 - zug(T, 1.84, 1.95));
-    w.uKuppel.value = 1.5 * zug(T, 2.2, 2.85) * (1 - zug(T, 3.12, 3.24));
+    w.uKuppel.value = 1.5 * zug(T, 2.2, 2.85) * (1 - zug(T, 3.12, 3.24)) + 0.5 * (1 - breite);
     w.uBraun.value = zug(T, 2.3, 2.92);
     this.gebacken.visible = this.teig2.mesh.visible && T > 2.6;
     this.gebacken.position.y = B;
@@ -640,11 +732,11 @@ export class Backstube {
     });
   }
 
-  private setzeTorte(T: number): void {
+  private setzeTorte(T: number, zeit: number): void {
     const da = T >= 3.24;
     this.rumpf.visible = da;
     this.stueck.visible = da;
-    this.palette.visible = this.tuete.visible = false;
+    this.palette.visible = this.tuete.visible = this.kanne.visible = this.messer.visible = this.guesse.mesh.visible = false;
     this.dessertteller.visible = T > 5.94;
     if (!da) return;
 
@@ -664,7 +756,7 @@ export class Backstube {
       const p = c.zeige(t);
       c.mesh.position.y = this.boeden[i].position.y + BODEN - 0.04;
       c.mesh.scale.set(1 + 0.03 * druck[i], lerp(1, (CREME + 0.08) / 1.28, druck[i]), 1 + 0.03 * druck[i]);
-      if (t > 0 && t < 1) this.haltTuete(new THREE.Vector3(p.x, c.mesh.position.y + 1.5, p.z), 0.12);
+      if (t > 0 && t < 1) this.haltTuete(new THREE.Vector3(p.x, c.mesh.position.y + 1.15, p.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), K - 1.6), 0.12);
     });
 
     // Einstreichen: Teller dreht, Palette steht
@@ -695,10 +787,27 @@ export class Backstube {
       p.quaternion.slerpQuaternions(qDeckel, qSeite, um);
     }
 
-    // Glasur
-    this.guss.uPool.value = Math.min(1, zug(T, 5.0, 5.2) * 1.12);
+    // Glasur: das Kännchen neigt sich, der Strahl trifft die Mitte und zieht einen Kreis
+    if (T > 4.92 && T < 5.3) {
+      const k = this.kanne;
+      const da2 = zug(T, 4.92, 5.0) * (1 - zug(T, 5.2, 5.3));
+      const neig = zug(T, 4.97, 5.02) * (1 - zug(T, 5.16, 5.21));
+      const kr = 1.9 * zug(T, 5.04, 5.12);
+      const ka = (T - 5.0) * 34;
+      k.visible = true;
+      k.position.set(9.5 + 34 * (1 - da2) + Math.sin(ka) * kr, topY + 7.5 + 7 * (1 - da2), Math.cos(ka) * kr);
+      k.rotation.z = 1.32 * neig;
+      k.updateMatrixWorld();
+      const s0 = linear(T, 5.15, 5.19);
+      const s1 = linear(T, 5.0, 5.03);
+      if (s1 > 0 && s0 < 1) {
+        const lippe = k.localToWorld(new THREE.Vector3(-4.4, 8.2, 0));
+        this.guesse.setze(lippe, new THREE.Vector3(lippe.x - 1.1, topY + 0.2, lippe.z), s0, s1, zeit * 0.7);
+      }
+    }
+    this.guss.uPool.value = Math.min(1, zug(T, 5.02, 5.21) * 1.12);
     this.guss.uLauf.value = 0.001 + 0.999 * (1 - (1 - linear(T, 5.16, 5.42)) ** 2.2);
-    this.drip.visible = T > 5.0;
+    this.drip.visible = T > 5.02;
 
     // Tupfen
     const n = spritz * TUPFEN;
@@ -720,16 +829,29 @@ export class Backstube {
     });
 
     // Anschneiden
-    const schnitt = T > 6.04;
+    const schnitt = T > 6.09;
     this.schnittTeile.forEach((o) => (o.visible = schnitt));
+    // Zwei Schnitte, dann hebt die Palette das Stück heraus
+    for (const [n2, w] of [this.w0, this.w1].entries()) {
+      const a = 5.9 + n2 * 0.1;
+      if (T <= a || T >= a + 0.1) continue;
+      const m = this.messer;
+      const t = (T - a) / 0.1;
+      const tief = smoothstep(0.12, 0.55, t) * (1 - smoothstep(0.66, 1, t));
+      const sage = Math.sin(clamp((t - 0.15) / 0.45, 0, 1) * Math.PI * 4) * 0.9;
+      m.visible = true;
+      m.rotation.set(0.16 * (1 - tief), w + dreh, 0, 'YXZ');
+      const aussen = 16.5 + sage + 7 * (1 - tief);
+      m.position.set(Math.sin(w + dreh) * aussen, B + 0.1 + (STAPEL + 5) * (1 - tief) + 9 * Math.max(0, 1 - Math.min(t * 6, (1 - t) * 5)), Math.cos(w + dreh) * aussen);
+    }
     const dt = zug(T, 5.94, 6.1);
     const mitte = (this.w0 + this.w1) / 2 + dreh;
     const zx = Math.sin(mitte + 0.12);
     const zz = Math.cos(mitte + 0.12);
     const tellerPos = new THREE.Vector3(zx * 25.5, 0, zz * 25.5);
     this.dessertteller.position.set(lerp(70, tellerPos.x, dt), 0, tellerPos.z);
-    const raus = zug(T, 6.1, 6.38);
-    const rueber = zug(T, 6.34, 6.72);
+    const raus = zug(T, 6.16, 6.4);
+    const rueber = zug(T, 6.36, 6.72);
     this.stueck.position.set(0, 0, 0);
     this.stueck.rotation.set(0, 0, 0);
     const richtung = new THREE.Vector3(Math.sin((this.w0 + this.w1) / 2), 0, Math.cos((this.w0 + this.w1) / 2));
@@ -741,7 +863,20 @@ export class Backstube {
       const rot = -1.2 * rueber;
       const versetzt = richtung.clone().multiplyScalar(sp).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
       this.stueck.rotation.y = rot;
-      this.stueck.position.set(pos.x - versetzt.x, 1.6 * Math.sin(Math.min(1, raus) * Math.PI) * (1 - rueber) + 2.6 * Math.sin(rueber * Math.PI) + (0.62 - B) * rueber, pos.z - versetzt.z);
+      this.stueck.position.set(pos.x - versetzt.x, this.hub(T) + 1.6 * Math.sin(rueber * Math.PI) + (0.62 - B) * rueber, pos.z - versetzt.z);
+    }
+    if (schnitt && T < 6.9) {
+      // Palette liegt waagerecht unter dem Stück, Griff nach außen
+      const p = this.palette;
+      p.visible = true;
+      const rein = zug(T, 6.09, 6.16);
+      const weg2 = zug(T, 6.74, 6.88);
+      const mitteLokal = richtung.clone().multiplyScalar(6.6);
+      const ort = this.stueck.localToWorld(mitteLokal.clone());
+      const blick = (this.w0 + this.w1) / 2 + this.stueck.rotation.y + dreh;
+      const fern = 15 * (1 - rein) + 26 * weg2;
+      p.quaternion.setFromEuler(new THREE.Euler(Math.PI / 2 - 0.04, blick, 0, 'YXZ'));
+      p.position.set(ort.x + Math.sin(blick) * (fern - 5.5), Math.max(0.72, this.stueck.position.y + B - 0.08) + 5 * weg2, ort.z + Math.cos(blick) * (fern - 5.5));
     }
     this.scene.updateMatrixWorld();
     for (let i = 0; i < 2; i++) {
@@ -756,6 +891,10 @@ export class Backstube {
       m.clipShadows = true;
       m.needsUpdate = true;
     }
+  }
+
+  private hub(T: number): number {
+    return 1.3 * zug(T, 6.13, 6.22) * (1 - zug(T, 6.64, 6.74));
   }
 
   private materialien: THREE.Material[] | null = null;

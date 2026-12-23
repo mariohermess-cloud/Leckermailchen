@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { istMetallic } from '../archiv/farben';
 import type { TopperAnordnung, TopperEintrag, TopperKonfig } from '../modell/typen';
 import { decoMaterial } from './materials';
 import { arcAtAngle, emptySample, insetOutline, pointInOutline, sampleOutline, type Outline } from './outline';
 import { makeDollop } from './piping';
 import type { Rng } from './random';
-import { strawberryTextures } from './textures';
+import { erdbeere, erdbeerHaelfte, heidelbeere, himbeere } from './fruechte';
 
 /** One decoration piece standing on y = 0. */
 type Builder = (farbe: string, rng: Rng) => THREE.Object3D;
@@ -19,68 +18,10 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material): THREE.M
   return new THREE.Mesh(geometry, material);
 }
 
-const strawberry: Builder = (_farbe, rng) => {
-  const g = new THREE.Group();
-  const tex = strawberryTextures();
-  const body = mesh(
-    lathe([
-      [0.001, 0], [0.55, 0.02], [1.0, 0.25], [1.2, 0.7], [1.15, 1.2], [0.92, 1.75], [0.55, 2.2], [0.22, 2.45], [0.001, 2.52],
-    ]),
-    new THREE.MeshPhysicalMaterial({
-      map: tex.map,
-      bumpMap: tex.bumpMap,
-      bumpScale: 0.6,
-      roughness: 0.32,
-      clearcoat: 0.5,
-      clearcoatRoughness: 0.25,
-    }),
-  );
-  g.add(body);
-  // strawberries sit cut side down, tip up, never perfectly straight
-  g.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI * 2, (rng() - 0.5) * 0.35);
-  return g;
-};
-
-let raspberryGeometry: THREE.BufferGeometry | null = null;
-const raspberry: Builder = (_farbe, rng) => {
-  if (!raspberryGeometry) {
-    const parts: THREE.BufferGeometry[] = [];
-    const count = 46;
-    for (let i = 0; i < count; i++) {
-      const y = 1 - (i + 0.5) / count; // 1 = top
-      const a = i * 2.39996;
-      const r = 0.62 * Math.sin(Math.acos(Math.min(1, Math.abs(y * 1.7 - 0.75))) * 0.9 + 0.35);
-      const bead = new THREE.SphereGeometry(0.2, 8, 6);
-      bead.translate(Math.cos(a) * r, 0.18 + y * 1.05, Math.sin(a) * r);
-      parts.push(bead);
-    }
-    const core = new THREE.SphereGeometry(0.55, 12, 10);
-    core.scale(1, 1.1, 1).translate(0, 0.7, 0);
-    parts.push(core);
-    raspberryGeometry = mergeGeometries(parts)!;
-  }
-  const m = mesh(
-    raspberryGeometry,
-    new THREE.MeshPhysicalMaterial({ color: '#c0264d', roughness: 0.45, sheen: 0.8, sheenRoughness: 0.4, sheenColor: new THREE.Color('#ff9db5') }),
-  );
-  m.rotation.set((rng() - 0.5) * 0.5, rng() * Math.PI * 2, (rng() - 0.5) * 0.5);
-  return m;
-};
-
-const blueberry: Builder = (_farbe, rng) => {
-  const g = new THREE.Group();
-  const skin = new THREE.MeshPhysicalMaterial({ color: '#303b6b', roughness: 0.55, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color('#9fb0e6') });
-  const body = mesh(new THREE.SphereGeometry(0.56, 20, 16), skin);
-  body.position.y = 0.54;
-  body.scale.y = 0.92;
-  g.add(body);
-  const crown = mesh(new THREE.TorusGeometry(0.17, 0.05, 6, 12), new THREE.MeshStandardMaterial({ color: '#1c2244', roughness: 0.8 }));
-  crown.rotation.x = Math.PI / 2;
-  crown.position.y = 1.04;
-  g.add(crown);
-  g.rotation.set((rng() - 0.5) * 1.2, rng() * 6.28, (rng() - 0.5) * 1.2);
-  return g;
-};
+const strawberry: Builder = (_farbe, rng) => erdbeere(rng);
+const strawberryHalf: Builder = (_farbe, rng) => erdbeerHaelfte(rng);
+const raspberry: Builder = (_farbe, rng) => himbeere(rng);
+const blueberry: Builder = (_farbe, rng) => heidelbeere(rng);
 
 const berryMix: Builder = (farbe, rng) => {
   const r = rng();
@@ -246,6 +187,7 @@ const candle: Builder = (farbe, rng) => {
 
 const builders: Record<string, Builder> = {
   erdbeere: strawberry,
+  erdbeerhaelfte: strawberryHalf,
   himbeere: raspberry,
   heidelbeere: blueberry,
   beerenmix: berryMix,

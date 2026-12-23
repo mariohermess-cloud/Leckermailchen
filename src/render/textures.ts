@@ -219,57 +219,6 @@ function canvasTexture(w: number, h: number, data: Uint8ClampedArray, color: boo
   return tex;
 }
 
-/** Strawberry skin: red with a staggered grid of pale seeds. Used as colour and bump map. */
-export function strawberryTextures(): { map: THREE.Texture; bumpMap: THREE.Texture } {
-  const map = cached('strawberry', () => {
-    const w = 256;
-    const h = 256;
-    const make = (seedColor: string, base: string | CanvasGradient, bump: boolean) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = base;
-      ctx.fillRect(0, 0, w, h);
-      const cols = 12;
-      const rowsCount = 9;
-      for (let j = 0; j < rowsCount; j++) {
-        for (let i = 0; i < cols; i++) {
-          const x = ((i + (j % 2) * 0.5) / cols) * w;
-          const y = ((j + 0.5) / rowsCount) * h;
-          if (bump) {
-            const g = ctx.createRadialGradient(x, y, 0, x, y, 9);
-            g.addColorStop(0, 'rgba(0,0,0,0.9)');
-            g.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(x, y, 9, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.fillStyle = seedColor;
-          ctx.beginPath();
-          ctx.ellipse(x, y, 2.2, 3.4, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-      return tex;
-    };
-    const colorCanvas = document.createElement('canvas').getContext('2d')!;
-    const grad = colorCanvas.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#b3121d');
-    grad.addColorStop(0.75, '#c81f26');
-    grad.addColorStop(1, '#d9584a');
-    const color = make('#e9c46a', grad, false);
-    color.colorSpace = THREE.SRGBColorSpace;
-    color.userData.bump = make('#b0b0b0', '#808080', true);
-    return color;
-  });
-  return { map, bumpMap: map.userData.bump as THREE.Texture };
-}
-
 /** Wood grain for the serving board. */
 export function woodTexture(): THREE.Texture {
   return cached('wood', () => {

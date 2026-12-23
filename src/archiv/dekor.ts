@@ -126,6 +126,7 @@ export const streuselPaletten: StreuselPalette[] = [
 
 export const topper: TopperEintrag[] = [
   { id: 'erdbeeren', name: 'Erdbeeren', bau: 'erdbeere', radius: 1.5, faerbbar: false, standardFarbe: '#d8272e', starter: true },
+  { id: 'erdbeerHaelften', name: 'Erdbeeren, halbiert', bau: 'erdbeerhaelfte', radius: 1.5, faerbbar: false, standardFarbe: '#d8272e', starter: true },
   { id: 'himbeeren', name: 'Himbeeren', bau: 'himbeere', radius: 0.95, faerbbar: false, standardFarbe: '#c22b52', starter: true },
   { id: 'heidelbeeren', name: 'Heidelbeeren', bau: 'heidelbeere', radius: 0.62, faerbbar: false, standardFarbe: '#2f3a66', starter: true },
   { id: 'beerenmix', name: 'Beerenmix', bau: 'beerenmix', radius: 1.1, faerbbar: false, standardFarbe: '#d8272e', starter: true },
