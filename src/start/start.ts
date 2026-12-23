@@ -13,13 +13,11 @@ const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as
 export const rund = (w: number) => `${Math.round(w).toLocaleString('de-DE')}\u00a0€`;
 const vorlage = (id: string) => finde(archiv.themen, id).konfig;
 
-const STILE: Array<[string, string]> = [
-  ['schoko-beeren', 'Schoko-Erdbeer'],
-  ['hochzeit', 'Hochzeit'],
-  ['schwarz-gold', 'Black & Gold'],
-  ['regenbogen', 'Regenbogen'],
-  ['fussball', 'Fußball'],
-];
+/** Alle Vorlagen für den Kopfbereich; die ersten fünf zeigen gleich zu Beginn die ganze Bandbreite. */
+const VORN = ['schoko-beeren', 'hochzeit', 'schwarz-gold', 'regenbogen', 'fussball'];
+const STILE = [...VORN.map((id) => finde(archiv.themen, id)), ...archiv.themen.filter((t) => !VORN.includes(t.id))];
+/** So lange bleibt eine Torte stehen, bevor von selbst die nächste kommt. */
+const WECHSEL_MS = 10_000;
 
 /** Farbtöne der Preisgruppen im Balken, von der Basis (dunkel) zur Verzierung (hell). */
 const TON: Record<PreisGruppe, string> = {
@@ -67,8 +65,21 @@ const masse = (k: KuchenKonfig) => (k.etagen.length > 1 ? `${k.etagen.length} Et
 
 export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar: (an: boolean) => void } {
   const wurzel = el('seite');
-  let stil = STILE[0][0];
+  let stil = STILE[0].id;
   let szene: Backstube | null = null;
+  const canvas = el<HTMLCanvasElement>('backstube');
+  const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let T = -1;
+  let ziel = -1;
+  let laeuft = false;
+  let imBild = true;
+  let an = true;
+  let zeit = 0;
+  let vorher = 0;
+  let dreh = 0;
+  let schwung = 0;
+  let zieht = false;
+  let nachlauf = 0;
 
   /* ---------- Kopfbereich: Stil, Gäste, Preis ---------- */
   const gaeste = el<HTMLInputElement>('gaeste');
@@ -76,7 +87,7 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
   const betrag = zaehler(el('held-betrag'), (w) => `ca. ${rund(w)}`);
   let held = kopie(vorlage(stil));
 
-  const heldNeu = (puls = true) => {
+  const heldNeu = (puls = true, blende = false) => {
     gaeste.max = String(Math.min(100, hoechstGaeste(vorlage(stil), kosten.daten)));
     held = fuerGaeste(vorlage(stil), Number(gaeste.value), kosten.daten);
     const kalk = berechne(held, kosten.daten);
@@ -84,21 +95,78 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
     fuellung(gaeste);
     betrag(kalk.preis);
     el('held-info').textContent = `${masse(held)}, etwa ${rund(kalk.preis / kalk.portionen)} pro Stück`;
-    szene?.zeigeTorte(held, puls);
+    if (blende) ueberblenden();
+    szene?.zeigeTorte(held, puls, blende);
     wecke();
   };
-  for (const [id, name] of STILE) {
-    const b = h('button', { type: 'button', class: 'stil', role: 'radio', 'aria-checked': id === stil ? 'true' : 'false', 'data-id': id }, h('img', { src: vorlagenBild(id), alt: '', width: 78, height: 78 }), name);
+  /** Wählt eine Torte; `selbst` = automatischer Wechsel, dann ohne Ansage für Vorleseprogramme. */
+  const waehle = (id: string, selbst = false) => {
+    stil = id;
+    const i = STILE.findIndex((t) => t.id === id);
+    el('stil-name').textContent = STILE[i].name;
+    el('stil-zahl').textContent = `${i + 1} von ${STILE.length}`;
+    el('held-betrag').setAttribute('aria-live', selbst ? 'off' : 'polite');
+    stile.querySelectorAll<HTMLElement>('.stil').forEach((x) => {
+      const aktiv = x.dataset.id === id;
+      x.setAttribute('aria-checked', String(aktiv));
+      x.tabIndex = aktiv ? 0 : -1;
+      // nur die Leiste selbst bewegen, nie die Seite
+      if (aktiv) stile.scrollTo({ left: x.offsetLeft - (stile.clientWidth - x.offsetWidth) / 2, behavior: ruhig ? 'auto' : 'smooth' });
+    });
+    el<HTMLImageElement>('ersatzbild').src = vorlagenBild(id);
+    heldNeu(false, true);
+  };
+  const schrittWeit = (d: number, selbst = false) => {
+    const i = STILE.findIndex((t) => t.id === stil);
+    waehle(STILE[(i + d + STILE.length) % STILE.length].id, selbst);
+  };
+  for (const t of STILE) {
+    const b = h('button', { type: 'button', class: 'stil', role: 'radio', 'aria-checked': 'false', 'aria-label': t.name, title: t.name, 'data-id': t.id }, h('img', { src: vorlagenBild(t.id), alt: '', width: 78, height: 78, decoding: 'async' }));
     b.addEventListener('click', () => {
-      stil = id;
-      stile.querySelectorAll('.stil').forEach((x) => x.setAttribute('aria-checked', String((x as HTMLElement).dataset.id === id)));
-      heldNeu();
+      halte();
+      waehle(t.id);
     });
     stile.append(b);
   }
+  stile.addEventListener('keydown', (e) => {
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    halte();
+    schrittWeit(d);
+    stile.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+  });
+
+  // Ruhiger Wechsel: läuft nur, solange oben niemand selbst etwas tut
+  let wechselt = !ruhig;
+  let uhr = 0;
+  const lauf = el('stil-lauf');
+  const plane = () => {
+    clearTimeout(uhr);
+    lauf.classList.toggle('steht', !wechselt);
+    lauf.setAttribute('aria-label', wechselt ? 'Wechsel anhalten' : 'Torten automatisch wechseln');
+    if (!wechselt) return;
+    uhr = window.setTimeout(() => {
+      if (an && imBild && !document.hidden && !zieht && ziel < -0.85) schrittWeit(1, true);
+      plane();
+    }, WECHSEL_MS);
+  };
+  function halte(): void {
+    if (!wechselt) return;
+    wechselt = false;
+    plane();
+  }
+  lauf.addEventListener('click', () => {
+    wechselt = !wechselt;
+    if (wechselt) schrittWeit(1);
+    plane();
+  });
+  for (const [id, d] of [['stil-zurueck', -1], ['stil-weiter', 1]] as const) el(id).addEventListener('click', () => (halte(), schrittWeit(d)));
+  gaeste.addEventListener('pointerdown', halte);
+  gaeste.addEventListener('input', halte);
+  stile.addEventListener('pointerdown', () => wechselt && plane());
   gaeste.addEventListener('input', () => heldNeu(false));
   el('held-los').addEventListener('click', () => oeffne(held));
-  el<HTMLImageElement>('ersatzbild').src = vorlagenBild(stil);
 
   /* ---------- So entsteht sie: Preis wächst mit ---------- */
   const muster = vorlage('schoko-beeren');
@@ -253,18 +321,6 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
   const heldEl = wurzel.querySelector<HTMLElement>('.held')!;
   const weg = el('weg');
   const kopf = wurzel.querySelector<HTMLElement>('.kopfzeile')!;
-  const canvas = el<HTMLCanvasElement>('backstube');
-  const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let T = -1;
-  let ziel = -1;
-  let laeuft = false;
-  let imBild = true;
-  let an = true;
-  let zeit = 0;
-  let vorher = 0;
-  let dreh = 0;
-  let schwung = 0;
-  let zieht = false;
 
   const lies = () => {
     const hoehe = bild.clientHeight || 1;
@@ -275,11 +331,17 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
     kopf.classList.toggle('fest', window.scrollY > strecke + 12);
     wecke();
   };
+  const titel = el('held-titel');
+  const stilKopf = wurzel.querySelector<HTMLElement>('.stil-kopf')!;
+  let luecke = { von: 0.2, bis: 0.6 };
   const passe = () => {
     if (!szene) return;
     const b = bild.clientWidth;
     const hh = bild.clientHeight;
     szene.groesse(b, hh);
+    // hochkant steht die Torte genau zwischen Überschrift und Auswahl
+    const null0 = heldEl.getBoundingClientRect().top;
+    luecke = { von: (titel.getBoundingClientRect().bottom - null0) / hh, bis: (stilKopf.getBoundingClientRect().top - null0) / hh };
   };
   /** Platz für das Motiv: neben dem Text (breit) oder zwischen Text und Bedienung (hochkant). */
   const lage = () => {
@@ -287,8 +349,10 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
     const hochkant = bild.clientWidth < 960 && bild.clientHeight > bild.clientWidth;
     const t = Math.min(1, Math.max(0, (T + 0.6) / 0.6));
     if (hochkant) {
-      szene.versatz = { x: 0, y: -0.075 - 0.075 * t };
-      szene.frei = { b: 0.94, h: 0.52 + 0.06 * t };
+      const mitte = (luecke.von + luecke.bis) / 2 - 0.5;
+      const platz = Math.max(0.24, (luecke.bis - luecke.von) * 1.32);
+      szene.versatz = { x: 0, y: mitte + (-0.15 - mitte) * t };
+      szene.frei = { b: 0.94, h: platz + (0.58 - platz) * t };
     } else {
       szene.versatz = { x: 0.2, y: 0.02 };
       szene.frei = { b: 0.52, h: 0.86 };
@@ -329,7 +393,6 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
     if (lebt || weit > 0.0004 || Math.abs(schwung) > 0.01 || zieht || nachlauf-- > 0) requestAnimationFrame(bildSchritt);
     else laeuft = false;
   };
-  let nachlauf = 0;
   function wecke(): void {
     nachlauf = 70;
     if (laeuft || !szene || !an || !imBild) return;
@@ -338,11 +401,25 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
     requestAnimationFrame(bildSchritt);
   }
 
+  /** Hält das letzte Bild fest und lässt es über der neuen Torte weich verschwinden. */
+  const standbild = h('canvas', { class: 'standbild', 'aria-hidden': 'true' });
+  canvas.after(standbild);
+  function ueberblenden(): void {
+    if (!szene || ruhig || !an || !imBild || T > -0.5) return;
+    szene.zeichne(T, zeit, 0);
+    standbild.width = canvas.width;
+    standbild.height = canvas.height;
+    standbild.getContext('2d')!.drawImage(canvas, 0, 0);
+    standbild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, easing: 'ease-in-out' });
+    canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 650, easing: 'ease-out' });
+  }
+
   // Torte im Kopfbereich mit dem Finger oder der Maus drehen
   let px = 0;
   bild.addEventListener('pointerdown', (e) => {
     if (T > -0.6 || (e.target as HTMLElement).closest('button,input,a,label')) return;
     zieht = true;
+    halte();
     px = e.clientX;
     schwung = 0;
   });
@@ -359,8 +436,10 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
   const ohne3d = async () => {
     wurzel.classList.add('ohne3d');
     const { schrittBilder } = await import('./schrittbilder');
-    schritte.forEach((li, i) => li.prepend(h('img', { src: schrittBilder[i], alt: '', loading: 'lazy' })));
-    stile.addEventListener('click', () => (el<HTMLImageElement>('ersatzbild').src = vorlagenBild(stil)));
+    schritte.forEach((li, i) => li.prepend(h('img', { src: schrittBilder[i], alt: '', width: 800, height: 688, loading: 'lazy' })));
+    // Ohne 3D ist die Seite kürzer: ein bereits angesprungener Abschnitt wird neu angesteuert
+    const anker = location.hash.length > 1 && !location.hash.includes('=') ? document.getElementById(location.hash.slice(1)) : null;
+    if (anker) requestAnimationFrame(() => anker.scrollIntoView({ behavior: 'auto' }));
   };
   const starte3d = async () => {
     try {
@@ -400,6 +479,8 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
   };
   kosten.abonnieren(alles);
   alles();
+  waehle(stil, true);
+  plane();
   // erst Text und Preis zeigen, dann die 3D-Szene laden
   void starte3d();
 

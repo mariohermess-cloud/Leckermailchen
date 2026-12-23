@@ -187,6 +187,7 @@ export function standardDaten(): KostenDaten {
       },
       topper: {
         erdbeeren: 'topperErdbeere',
+        erdbeerHaelften: 'topperErdbeere',
         himbeeren: 'topperHimbeere',
         heidelbeeren: 'topperHeidelbeere',
         beerenmix: 'topperBeerenmix',

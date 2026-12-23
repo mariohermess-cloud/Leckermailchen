@@ -22,7 +22,7 @@ npm run dev
 
 | Adresse | Inhalt |
 | --- | --- |
-| `…/` | **Startseite**: 3D-Torte mit Gästeregler und Live-Preis, Animation vom Rühren bis zum Anschnitt, Übersicht aller Vorlagen, Preisbaukasten, Fragen |
+| `…/` | **Startseite**: alle 22 Vorlagen als 3D-Torte mit ruhigem Wechsel (10 s, anhaltbar), Gästeregler und Live-Preis, Animation vom Rühren bis zum Anschnitt, Übersicht aller Vorlagen, Preisbaukasten, Fragen |
 | `…/#gestalten` | **Konfigurator** in sechs Schritten (Vorlage, Größe, Geschmack, Aussehen, Schrift, Anfrage) |
 | `…/#torte=…` | geteilte Torte im Konfigurator |
 | `…/#admin` | Verwaltung |

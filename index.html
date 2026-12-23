@@ -36,10 +36,18 @@
             <section class="held" aria-labelledby="held-titel">
               <div class="held-text">
                 <h1 id="held-titel">Sieh deine Torte, bevor wir sie backen.</h1>
-                <p>Wähle einen Stil und deine Gästezahl. Größe und Preis stehen sofort da.</p>
+                <p>Wähle eine von 22 Torten und deine Gästezahl. Größe und Preis stehen sofort da.</p>
               </div>
               <div class="held-wahl">
-                <div class="stile" id="stile" role="radiogroup" aria-label="Stil der Torte"></div>
+                <div class="stil-kopf">
+                  <p><strong id="stil-name">&nbsp;</strong><span id="stil-zahl"></span></p>
+                  <div class="stil-tasten">
+                    <button type="button" id="stil-zurueck" aria-label="Vorige Torte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg></button>
+                    <button type="button" id="stil-lauf" aria-label="Wechsel anhalten"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M9 6.5v11M15 6.5v11" /><path class="start" d="M8.5 6v12l9.5-6z" /></svg></button>
+                    <button type="button" id="stil-weiter" aria-label="Nächste Torte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg></button>
+                  </div>
+                </div>
+                <div class="stile" id="stile" role="radiogroup" aria-label="Torte wählen"></div>
                 <label class="gaeste-regler">
                   <span>Gäste <output id="gaeste-zahl">20</output></span>
                   <input id="gaeste" type="range" min="6" max="88" step="1" value="20" />

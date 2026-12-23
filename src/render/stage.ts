@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { BedienZiel, KuchenKonfig } from '../modell/typen';
 import { baueMasse, entsorgeMasse } from './masse';
 import { schneideAn } from './anschnitt';
+import { lichtUmgebung } from './licht';
 import { buildCake, disposeCake, type CakeBuild } from './cakeBuilder';
 
 /**
@@ -48,10 +48,8 @@ export class Stage {
     const background = new THREE.Color('#e9e2ec');
     this.scene.background = background;
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+    this.scene.environment = lichtUmgebung(this.renderer);
     this.scene.environmentIntensity = 0.62;
-    pmrem.dispose();
 
     this.keyLight = new THREE.DirectionalLight('#fff4e6', 2.3);
     this.keyLight.castShadow = true;
