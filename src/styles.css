@@ -100,6 +100,9 @@ hr { border: 0; border-top: 1px solid var(--rand); margin: 2px 0; width: 100%; }
   .schritte { margin: 0 -4px 0 -9px; }
   .schritte button { font-size: 0.95rem; padding: 0 4.5px; }
   #buehne.ohne-3d { padding-bottom: 30px; }
+  .panel-zeile { gap: 0; }
+  .panel-zeile .marke { font-size: 1.4rem; }
+  .werkzeug.breit { padding: 0 9px; }
   .leiste { padding: 10px 16px max(10px, env(safe-area-inset-bottom)); }
   .abschnitt > summary { padding: 14px 16px; }
   .abschnitt-inhalt { padding: 2px 16px 18px; }

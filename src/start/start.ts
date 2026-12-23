@@ -250,7 +250,7 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
     const y = Math.min(Math.max(window.scrollY - rahmen.offsetTop, 0), strecke);
     ziel = y < hoehe ? y / hoehe - 1 : Math.min(7, ((y - hoehe) / (strecke - hoehe * 1.35)) * 7);
     if (ruhig && ziel >= 0) ziel = Math.min(6.98, Math.floor(ziel) + 0.72);
-    kopf.classList.toggle('fest', window.scrollY > strecke + hoehe * 0.6);
+    kopf.classList.toggle('fest', window.scrollY > strecke + 12);
     wecke();
   };
   const passe = () => {
