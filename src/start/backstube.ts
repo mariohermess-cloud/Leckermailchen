@@ -192,7 +192,7 @@ export class Backstube {
   private readonly form = new THREE.Group();
   private readonly gebacken: THREE.Mesh;
   private readonly boeden = [boden(3), boden(9), boden(21)];
-  private readonly cremes = [spirale('#fdf3dc'), spirale('#e58ba2')];
+  private readonly cremes = [spirale('#e58ba2'), spirale('#e58ba2')];
   private readonly rumpf = new THREE.Group();
   private readonly stueck = new THREE.Group();
   private readonly dessertteller: THREE.Mesh;
@@ -415,7 +415,7 @@ export class Backstube {
       klone.push(c);
     }
     this.schnittTeile.push(...klone);
-    const tex = querschnitt({ teig: '#efcd86', fuellung: '#e58ba2', fuellung2: '#fdf3dc', huelle: HUELLE, glasur: GLASUR }, R + 0.42, STAPEL + 0.35 + DRIP_THICKNESS * 0.8);
+    const tex = querschnitt({ teig: '#efcd86', fuellung: '#e58ba2', huelle: HUELLE, glasur: GLASUR }, R + 0.42, STAPEL + 0.35 + DRIP_THICKNESS * 0.8);
     for (const a of [this.w0, this.w1]) {
       const f = () => schnittFlaeche(tex, R + 0.42, B, STAPEL + 0.35 + DRIP_THICKNESS * 0.8, a);
       const imRumpf = f();
@@ -426,7 +426,7 @@ export class Backstube {
     }
     klone.forEach((k) => this.stueck.add(k));
 
-    // Tupfen und Früchte
+    // Tupfen und Erdbeeren: dieselbe Verzierung wie in der Vorlage „schoko-beeren“, nichts darüber hinaus
     const oben = B + STAPEL + 0.35 + DRIP_THICKNESS;
     const tg = makeDollop(1.3, 1.6, 8, 1.2, 20);
     const tm = new THREE.MeshPhysicalMaterial({ color: '#f8efe6', roughness: 0.5, sheen: 0.4, sheenColor: new THREE.Color('#ffffff') });
@@ -447,25 +447,13 @@ export class Backstube {
       ziel.add(t);
       this.tupfen.push(t);
       if (i % 2 === 0) {
-        const b = beere(i % 4 === 0 ? 'himbeeren' : 'heidelbeeren', i);
+        const b = beere('erdbeeren', i);
         b.position.set(t.position.x, 0, t.position.z);
-        b.scale.setScalar(i % 4 === 0 ? 0.92 : 1.12);
+        b.scale.setScalar(0.92);
         ziel.add(b);
-        this.beeren.push({ o: b, y: oben + 0.86, start: 0.5 + rng() * 0.5 });
+        this.beeren.push({ o: b, y: oben + 0.86, start: i / TUPFEN });
       }
     }
-    // Früchtebogen auf der abgewandten Seite
-    const bogen: Array<[string, number, number, number]> = [];
-    for (let i = 0; i < 9; i++) bogen.push(['erdbeeren', 1.75 + i * 0.36, 6.7 + (i % 2) * 0.3, 1.02 + 0.12 * Math.sin(i * 1.3)]);
-    for (let i = 0; i < 8; i++) bogen.push([i % 2 ? 'himbeeren' : 'heidelbeeren', 1.95 + i * 0.36, 4.5 + (i % 3) * 0.35, 1.15]);
-    for (let i = 0; i < 4; i++) bogen.push(['blueten', 2.05 + i * 0.72, 5.5, 0.62]);
-    bogen.forEach(([typ, a, r, s], i) => {
-      const b = beere(typ, 50 + i);
-      b.position.set(Math.sin(a) * r, 0, Math.cos(a) * r);
-      b.scale.setScalar(s);
-      this.rumpf.add(b);
-      this.beeren.push({ o: b, y: oben + (typ === 'blueten' ? 1.7 : 0), start: (i / bogen.length) * 0.75 + (typ === 'blueten' ? 0.1 : 0) });
-    });
     return [huelle, drip];
   }
 

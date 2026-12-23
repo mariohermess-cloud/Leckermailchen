@@ -1,6 +1,6 @@
 import './styles.css';
 import { archiv } from './archiv';
-import { vorlagenBild } from './archiv/galerieTorten';
+import { vorlagenBild } from './archiv/vorlagenBilder';
 import { kopie } from './modell/konfig';
 import type { KuchenKonfig } from './modell/typen';
 import { loadAllFonts } from './render/lettering';

@@ -109,6 +109,25 @@ function makeGrassTuft(size: number, seed: number): THREE.BufferGeometry {
 
 export type BorderPlace = 'unten' | 'oben';
 
+const eintragGross = (size: number) => size > 2;
+const tupfenAbstand = (size: number) => size * (eintragGross(size) ? 1.15 : 0.93);
+const obenEinzug = (surface: TierSurface, size: number) => -(surface.fillet + size * 0.42);
+
+/** Plätze auf den Tupfen des oberen Rands, damit Früchte oder Kugeln genau darauf sitzen; null ohne Tupfen. */
+export function tupfenPlaetze(surface: TierSurface, eintrag: BorduereEintrag): { hoehe: number; plaetze: Array<{ x: number; z: number }> } | null {
+  if (eintrag.art !== 'tupfen') return null;
+  const size = eintrag.groesse;
+  const o = surface.outline;
+  const count = Math.max(4, Math.round(o.length / tupfenAbstand(size)));
+  const out = obenEinzug(surface, size);
+  const s = emptySample();
+  const plaetze = Array.from({ length: count }, (_, i) => {
+    sampleOutline(o, (i / count) * o.length, s);
+    return { x: s.x + s.nx * out, z: s.z + s.nz * out };
+  });
+  return { hoehe: size * (eintragGross(size) ? 0.33 : 0.4), plaetze };
+}
+
 /**
  * Piped border along the bottom or the top edge of a tier.
  * `lift` raises a top border (e.g. when glaze covers the top).
@@ -141,8 +160,8 @@ export function buildBorder(
       spacing = size * 1.0;
       break;
     case 'tupfen':
-      geometry = makeDollop(size / 2, size * 0.86);
-      spacing = size * 0.93;
+      geometry = eintragGross(size) ? makeDollop(size / 2, size * 0.62, 8, 1.2, 20) : makeDollop(size / 2, size * 0.86);
+      spacing = tupfenAbstand(size);
       break;
     case 'rosetten':
       geometry = makeDollop(size / 2, size * 0.5, 8, 3.2);
@@ -174,7 +193,7 @@ export function buildBorder(
   const spin = new THREE.Quaternion();
 
   // where the pieces sit relative to the wall
-  const out = place === 'unten' ? size * (eintrag.art === 'gras' ? 0.28 : 0.3) : -(surface.fillet + size * 0.42);
+  const out = place === 'unten' ? size * (eintrag.art === 'gras' ? 0.28 : 0.3) : obenEinzug(surface, size);
   const y = place === 'unten' ? surface.y0 : surface.topY + lift;
 
   for (let i = 0; i < count; i++) {

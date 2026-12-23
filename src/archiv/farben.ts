@@ -27,7 +27,7 @@ export const farben: FarbEintrag[] = [
   { id: 'gruen', name: 'Grün', hex: '#5fa74a' },
   { id: 'braun', name: 'Braun', hex: '#8a5a3a' },
   { id: 'schoko', name: 'Schokobraun', hex: '#643d22' },
-  { id: 'zartbitter', name: 'Dunkelbraun', hex: '#3a2a1f' },
+  { id: 'zartbitter', name: 'Dunkelbraun', hex: '#3b1d12' },
   { id: 'grau', name: 'Grau', hex: '#8a8f8c' },
   { id: 'schwarz', name: 'Schwarz', hex: '#1e1e1e' },
   { id: 'gold', name: 'Gold', hex: '#c9a23a', metallic: true },

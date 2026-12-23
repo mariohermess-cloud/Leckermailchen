@@ -1,11 +1,11 @@
 import { archiv, finde } from '../archiv';
-import { echteTorten, tortenBild, vorlagenBild } from '../archiv/galerieTorten';
+import { vorlagenBild } from '../archiv/vorlagenBilder';
 import { preisAufteilung, preisVon, type PreisGruppe } from '../kosten/aufteilung';
 import { berechne } from '../kosten/rechner';
 import { kosten } from '../kosten/speicher';
 import { fuerGaeste, hoechstGaeste } from '../modell/groesse';
 import { kopie, neueSchrift, neuerTopper } from '../modell/konfig';
-import type { KuchenKonfig } from '../modell/typen';
+import type { KuchenKonfig, ThemaGruppe } from '../modell/typen';
 import { h } from '../ui/elemente';
 import type { Backstube } from './backstube';
 
@@ -14,7 +14,7 @@ export const rund = (w: number) => `${Math.round(w).toLocaleString('de-DE')}\u00
 const vorlage = (id: string) => finde(archiv.themen, id).konfig;
 
 const STILE: Array<[string, string]> = [
-  ['schoko-beeren', 'Schoko & Beeren'],
+  ['schoko-beeren', 'Schoko-Erdbeer'],
   ['hochzeit', 'Hochzeit'],
   ['schwarz-gold', 'Black & Gold'],
   ['regenbogen', 'Regenbogen'],
@@ -123,22 +123,44 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
       if (j === i) neu = s;
     });
     wegBetrag(i >= 5 ? kalk.preis : summe);
-    const texte = ['für Planung, Vorbereitung und Verpackung', `${muster.etagen[0].durchmesser} cm reichen für ${kalk.portionen} Stück`, 'für Teig und Backen', 'für die Creme', 'für Buttercreme und Einstreichen', 'für Glasur, Tupfen und Beeren', `etwa ${rund(kalk.preis / kalk.portionen)} pro Stück`];
+    const texte = ['für Planung, Vorbereitung und Verpackung', `${muster.etagen[0].durchmesser} cm reichen für ${kalk.portionen} Stück`, 'für Teig und Backen', 'für die Creme', 'für Buttercreme und Einstreichen', 'für Glasur, Tupfen und Erdbeeren', `etwa ${rund(kalk.preis / kalk.portionen)} pro Stück`];
     el('weg-teil').textContent = neu > 0.5 ? `+ ${rund(neu)} ${texte[i]}` : (texte[i] ?? '');
     el('weg').classList.toggle('fertig', i === 6);
   };
   el('weg-los').addEventListener('click', () => oeffne(kopie(muster)));
 
-  /* ---------- Galerie ---------- */
+  /* ---------- Alle Vorlagen: Bild = genau die Torte, die sich öffnet ---------- */
   const galerie = el('galerie');
+  const GRUPPEN: Array<[ThemaGruppe | 'alle', string]> = [['alle', 'Alle'], ['schlicht', 'Schlicht'], ['geburtstag', 'Geburtstag'], ['kinder', 'Kinder'], ['feste', 'Hochzeit, Taufe, Liebe']];
+  let gruppe: ThemaGruppe | 'alle' = 'alle';
+  const filter = el('galerie-filter');
+  for (const [id, name] of GRUPPEN) {
+    const anzahl = id === 'alle' ? archiv.themen.length : archiv.themen.filter((t) => t.gruppe === id).length;
+    const b = h('button', { type: 'button', 'aria-pressed': String(id === gruppe) }, `${name} (${anzahl})`);
+    b.addEventListener('click', () => {
+      gruppe = id;
+      filter.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      galerieNeu();
+    });
+    filter.append(b);
+  }
   const galerieNeu = () =>
     galerie.replaceChildren(
-      ...echteTorten.map((t) => {
-        const k = t.vorlage ? vorlage(t.vorlage) : null;
-        const b = h('button', { type: 'button', class: 'aehnlich' }, k ? `Ähnliche Vorlage öffnen, ca. ${rund(preisVon(k, kosten.daten))}` : 'Eigene Torte gestalten');
-        b.addEventListener('click', () => oeffne(k ? kopie(k) : null));
-        return h('li', { class: t.gross ? 'gross' : '' }, h('img', { src: tortenBild(t.id), alt: t.alt, width: t.b, height: t.h, loading: 'lazy', decoding: 'async' }), h('h3', {}, t.name), b);
-      }),
+      ...archiv.themen
+        .filter((t) => gruppe === 'alle' || t.gruppe === gruppe)
+        .map((t) => {
+          const kalk = berechne(t.konfig, kosten.daten);
+          const b = h(
+            'button',
+            { type: 'button', class: 'torte' },
+            h('img', { src: vorlagenBild(t.id), alt: '', width: 420, height: 420, loading: 'lazy', decoding: 'async' }),
+            h('strong', {}, t.name),
+            h('span', { class: 'torte-text' }, t.beschreibung),
+            h('span', { class: 'torte-preis' }, `ca. ${rund(kalk.preis)} für ${kalk.portionen} Stück`),
+          );
+          b.addEventListener('click', () => oeffne(kopie(t.konfig)));
+          return h('li', {}, b);
+        }),
     );
 
   /* ---------- Preisbaukasten ---------- */
@@ -146,8 +168,8 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
   const zusaetze: Array<{ id: string; name: string; an: boolean; tu: (k: KuchenKonfig) => void; da?: () => boolean }> = [
     { id: 'fuellung', name: 'Himbeerfüllung statt Vanille-Buttercreme', an: false, tu: (k) => k.etagen.forEach((e) => (e.fuellung = 'fuellungHimbeer')) },
     { id: 'fondant', name: 'Fondant statt Buttercreme', an: false, tu: (k) => k.etagen.forEach((e) => (e.ueberzug = 'fondant')) },
-    { id: 'drip', name: 'Schokoladendrip', an: true, tu: (k) => k.etagen.forEach((e) => (e.drip = { aktiv: true, farbe: '#3a2a1f', laenge: 0.55, dichte: 0.5 })) },
-    { id: 'beeren', name: 'Kranz aus zwölf Erdbeeren', an: true, tu: (k) => k.topper.push(neuerTopper({ typ: 'erdbeeren', anordnung: 'kranz', anzahl: 12 })) },
+    { id: 'drip', name: 'Schokoladendrip', an: true, tu: (k) => k.etagen.forEach((e) => (e.drip = { aktiv: true, farbe: '#3b1d12', laenge: 0.55, dichte: 0.5 })) },
+    { id: 'beeren', name: 'Zwölf Erdbeeren auf den Tupfen', an: true, tu: (k) => k.topper.push(neuerTopper({ typ: 'erdbeeren', anordnung: 'tupfen', anzahl: 12 })) },
     { id: 'name', name: 'Name auf einem Schild und große Zahl', an: false, tu: (k) => k.schrift.push(neueSchrift({ text: 'Name', schrift: 'dancingScript', groesse: 1.7, schild: 'geschweift', schildFarbe: '#f2a8c0', versatz: 0.5 }), neueSchrift({ text: '30', schrift: 'fredoka', ort: 'stehend', groesse: 5.5, farbe: '#c9a23a', x: 0.3, versatz: -0.15 })) },
     { id: 'foto', name: 'Eigenes Foto als essbarer Druck', an: false, tu: (k) => Object.assign(k.aufleger, { aktiv: true, form: 'rund', groesse: 0.6 }) },
     { id: 'gluten', name: 'Glutenfrei gebacken', an: false, da: () => !!allergie(), tu: (k) => k.allergien.push('glutenfrei') },

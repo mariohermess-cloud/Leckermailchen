@@ -22,7 +22,7 @@ npm run dev
 
 | Adresse | Inhalt |
 | --- | --- |
-| `…/` | **Startseite**: 3D-Torte mit Gästeregler und Live-Preis, Animation vom Rühren bis zum Anschnitt, Fotos echter Torten, Preisbaukasten, Fragen |
+| `…/` | **Startseite**: 3D-Torte mit Gästeregler und Live-Preis, Animation vom Rühren bis zum Anschnitt, Übersicht aller Vorlagen, Preisbaukasten, Fragen |
 | `…/#gestalten` | **Konfigurator** in sechs Schritten (Vorlage, Größe, Geschmack, Aussehen, Schrift, Anfrage) |
 | `…/#torte=…` | geteilte Torte im Konfigurator |
 | `…/#admin` | Verwaltung |
@@ -140,7 +140,7 @@ Der Bereich „Kleine Schritte“ prüft, dass Mengen und Zeiten proportional mi
 
 ## Startseite pflegen
 
-- **Echte Torten:** freigestellte Fotos in `src/assets/torten/`, Namen und passende Vorlage in `src/archiv/galerieTorten.ts`.
+- **Alle Torten:** Die Übersicht zeigt jede Vorlage aus `src/archiv/themen.ts`. Regel: Auf der Startseite steht nur, was sich im Konfigurator genau so öffnen lässt. Auch die Torte der Animation ist die Vorlage `schoko-beeren`.
 - **Vorlagenbilder:** `src/assets/vorlagen/<id>.webp` (420 × 420, durchsichtiger Hintergrund). Eine neue Vorlage ohne Bild erscheint nur mit Namen und Preis.
 - **Animation:** Zeitachse in `src/start/backstube.ts`, je Schritt eine Einheit (0 Rühren … 6 Anschneiden). Geräte ohne WebGL zeigen die Standbilder aus `src/assets/schritte/`.
 - **Preisaufteilung für Kunden:** `src/kosten/aufteilung.ts`. Sie zeigt nur Anteile am Endpreis, keine Einkaufspreise oder Aufschläge.

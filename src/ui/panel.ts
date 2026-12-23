@@ -27,7 +27,7 @@ import type {
 import { kosten } from '../kosten/speicher';
 import { preisAufteilung } from '../kosten/aufteilung';
 import { berechne, euro, flaecheJePortion, formFlaeche } from '../kosten/rechner';
-import { vorlagenBild } from '../archiv/galerieTorten';
+import { vorlagenBild } from '../archiv/vorlagenBilder';
 import { FUELLUNG_FARBEN, TEIG_FARBEN } from '../render/anschnitt';
 import { groesseFuerGaeste } from '../modell/gaeste';
 import { fuerGaeste } from '../modell/groesse';
@@ -786,6 +786,8 @@ export class Panel {
       { id: 'mitte', name: 'In der Mitte' },
       { id: 'verstreut', name: 'Verstreut' },
     ];
+    const randOben = finde(archiv.bordueren, this.k.etagen[this.k.etagen.length - 1].borduereOben.typ);
+    if (randOben.art === 'tupfen' || t.anordnung === 'tupfen') anordnungen.unshift({ id: 'tupfen', name: 'Auf den Tupfen am Rand' });
     const teile: Node[] = [
       auswahl('Art', t.typ, archiv.topper, (id) =>
         this.umbau((k) => {
