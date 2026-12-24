@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { berechne, euro } from '../kosten/rechner';
 import { kosten } from '../kosten/speicher';
 import type { Einheit } from '../kosten/typen';
+import { lieferText } from '../modell/entfernung';
 import type { KuchenKonfig } from '../modell/typen';
 import { zusammenfassung } from '../ui/anfrage';
 import { pdfText } from './pdfText';
@@ -96,7 +97,7 @@ export function backzettel(k: KuchenKonfig, ansicht: string | null, titel: strin
   const textBreite = ansicht ? BREITE - bildB - 6 : BREITE;
   const b = k.bestellung;
   text(`Termin: ${datum(b.termin)}`, 11, 'bold', textBreite);
-  text(b.lieferung ? `Übergabe: Lieferung, ca. ${b.km} km${b.aufbau ? ', mit Aufbau vor Ort' : ''}` : 'Übergabe: Abholung', 10, 'normal', textBreite);
+  text(b.lieferung ? `Übergabe: ${lieferText(b)}${b.aufbau ? ', mit Aufbau vor Ort' : ''}` : 'Übergabe: Abholung', 10, 'normal', textBreite);
   text(`Portionen: ca. ${kalk.portionen} ${b.portion === 'klein' ? 'kleine ' : ''}Stück${b.gaeste ? ` (bestellt für ${b.gaeste} Gäste)` : ''}`, 10, 'normal', textBreite);
   if (k.allergien.length) {
     const namen = k.allergien.map((id) => daten.einstellungen.allergieOptionen.find((o) => o.id === id)?.name ?? id);

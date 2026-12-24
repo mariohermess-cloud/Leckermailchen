@@ -303,3 +303,13 @@ textarea, input[type='email'], input[type='tel'], input[type='url'] { font: inhe
 .status.abgelehnt { background: #f6ddd6; }
 .wochentage { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .wochentage .schalter { min-height: 32px; }
+
+/* Lieferort suchen */
+.ortsuche { display: grid; gap: 8px; }
+.ort-treffer { display: grid; border: 1px solid var(--rand); border-radius: 10px; overflow: hidden; }
+.ort-treffer:empty, .ortsuche .hinweis:empty { display: none; }
+.ort-zeile { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; cursor: pointer; }
+.ort-zeile + .ort-zeile { border-top: 1px solid var(--rand); }
+.ort-zeile[aria-selected='true'], .ort-zeile:hover { background: var(--flaeche); }
+.ort-km { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ort-gewaehlt { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 12px; border-radius: 10px; background: var(--flaeche); }
