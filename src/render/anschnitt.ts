@@ -58,6 +58,26 @@ export function zeichneKrume(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.restore();
 }
 
+/** Höhen im Querschnitt in cm: Überzug oben, dann abwechselnd Böden und Creme. */
+export function schichtHoehen(hoeheCm: number, mitFuellung: boolean, boeden: number): { deckel: number; boden: number; creme: number } {
+  const deckel = 0.42;
+  const innen = hoeheCm - deckel;
+  const creme = mitFuellung ? Math.min(0.9, innen * 0.12) : 0;
+  return { deckel, creme, boden: (innen - creme * (boeden - 1)) / boeden };
+}
+
+/** Was liegt `tiefe` cm unter der Oberseite? Creme zählt etwas dicker, damit man sie auch mit dem Finger trifft. */
+export function schichtBei(tiefe: number, hoeheCm: number, mitFuellung: boolean, boeden: number): 'teig' | 'fuellung' {
+  if (!mitFuellung) return 'teig';
+  const { deckel, boden, creme } = schichtHoehen(hoeheCm, true, boeden);
+  const luft = Math.min(0.2, boden * 0.15);
+  for (let i = 1; i < boeden; i++) {
+    const oben = deckel + i * boden + (i - 1) * creme;
+    if (tiefe >= oben - luft && tiefe <= oben + creme + luft) return 'fuellung';
+  }
+  return 'teig';
+}
+
 /** Querschnitt: links die Mitte der Torte, rechts der Rand, oben die Oberseite. */
 export function querschnitt(f: SchichtFarben, breiteCm: number, hoeheCm: number, boeden = 3): THREE.CanvasTexture {
   const W = 768;
@@ -68,12 +88,12 @@ export function querschnitt(f: SchichtFarben, breiteCm: number, hoeheCm: number,
   c.height = H;
   const ctx = c.getContext('2d')!;
   const rand = 0.42 * cm;
-  const deckel = 0.42 * cm;
+  const hoehen = schichtHoehen(hoeheCm, !!f.fuellung, boeden);
+  const deckel = hoehen.deckel * cm;
   ctx.fillStyle = f.huelle;
   ctx.fillRect(0, 0, W, H);
-  const innen = H - deckel;
-  const cremeH = f.fuellung ? Math.min(0.9 * cm, innen * 0.12) : 0;
-  const bodenH = (innen - cremeH * (boeden - 1)) / boeden;
+  const cremeH = hoehen.creme * cm;
+  const bodenH = (H - deckel - cremeH * (boeden - 1)) / boeden;
   const rng = mulberry32(91);
   let y = deckel;
   for (let i = 0; i < boeden; i++) {
@@ -181,6 +201,7 @@ export function schneideAn(cake: CakeBuild, cfg: KuchenKonfig): void {
   cake.etagen.forEach(({ surface, lift }, i) => {
     const e = cfg.etagen[i];
     const h = surface.height + lift * 0.8;
+    const boeden = surface.height > 11 ? 4 : 3;
     for (const a of [a0, a1]) {
       sampleOutline(surface.outline, arcAtAngle(surface.outline, (a * 180) / Math.PI), s);
       const breite = Math.hypot(s.x, s.z);
@@ -193,10 +214,15 @@ export function schneideAn(cake: CakeBuild, cfg: KuchenKonfig): void {
         },
         breite,
         h,
-        surface.height > 11 ? 4 : 3,
+        boeden,
       );
       const flaeche = schnittFlaeche(tex, breite, surface.y0, h, a);
       flaeche.userData.ziel = { abschnitt: 'geschmack', etage: i, text: 'Teig & Füllung' } satisfies BedienZiel;
+      // Tippen auf Boden oder Creme führt genau zu dieser Auswahl
+      flaeche.userData.zielBei = (uv: THREE.Vector2): BedienZiel => {
+        const anker = schichtBei((1 - uv.y) * h, h, e.fuellung !== 'keine', boeden);
+        return { abschnitt: 'geschmack', etage: i, anker, text: anker === 'teig' ? 'Teig' : 'Füllung' };
+      };
       flaeche.userData.anschnitt = tex;
       cake.group.add(flaeche);
     }

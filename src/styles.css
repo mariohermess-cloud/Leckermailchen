@@ -196,6 +196,8 @@ textarea, input[type='email'], input[type='tel'], input[type='url'] { font: inhe
 .motiv-filter { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: thin; }
 .motiv-filter button { font: inherit; font-size: 0.92rem; white-space: nowrap; padding: 4px 10px; border-radius: 14px; border: 1px solid var(--rand); background: var(--flaeche); cursor: pointer; color: var(--text); }
 .motiv-filter button.aktiv { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+.dekowahl img { object-fit: contain; background: var(--flaeche-2, #f4eef6); }
+.deko-auswahl { margin: 10px 0 4px; }
 .motivwahl { max-height: 420px; overflow-y: auto; padding-right: 2px; }
 
 /* ---------- Klick auf die Torte ---------- */

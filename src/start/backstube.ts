@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { archiv, finde } from '../archiv';
+import { neuerTopper } from '../modell/konfig';
 import type { KuchenKonfig } from '../modell/typen';
 import { querschnitt, schnittFlaeche, stueckEbenen, zeichneKrume } from '../render/anschnitt';
 import { buildCake, disposeCake, type CakeBuild } from '../render/cakeBuilder';
@@ -458,11 +459,11 @@ export class Backstube {
     // Tupfen und Erdbeeren: dieselbe Verzierung wie in der Vorlage „schoko-beeren“, nichts darüber hinaus
     const oben = B + STAPEL + 0.35 + DRIP_THICKNESS;
     const tg = makeDollop(1.3, 1.6, 8, 1.2, 20);
-    const tm = new THREE.MeshPhysicalMaterial({ color: '#f8efe6', roughness: 0.5, sheen: 0.4, sheenColor: new THREE.Color('#ffffff') });
+    const tm = new THREE.MeshPhysicalMaterial({ color: '#f8efe6', vertexColors: true, roughness: 0.5, sheen: 0.4, sheenColor: new THREE.Color('#ffffff') });
     const ra = R - 1.35;
     const rng = mulberry32(5);
     const beere = (typ: string, i: number) => {
-      const g = buildToppers({ uid: '', typ, anordnung: 'mitte', anzahl: 1, farbe: '#ffffff' }, finde(archiv.topper, typ), scaleOutline(kreis, R), 0.4, 0, mulberry32(100 + i * 7));
+      const g = buildToppers(neuerTopper({ uid: '', typ, anordnung: 'mitte', anzahl: 1, farbe: '#ffffff' }), finde(archiv.topper, typ), { etagen: [new TierSurface(scaleOutline(kreis, R), -10, 10, 0.4)], glasur: 0, platteY: 0 }, mulberry32(100 + i * 7));
       const o = g.children[0];
       o.position.set(0, 0, 0);
       return o;

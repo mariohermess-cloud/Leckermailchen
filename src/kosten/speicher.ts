@@ -22,20 +22,32 @@ function ergaenze(roh: Partial<KostenDaten>): KostenDaten {
   const s = standardDaten();
   const zo = (roh.zuordnung ?? {}) as Partial<KostenDaten['zuordnung']>;
   const ei = (roh.einstellungen ?? {}) as Partial<KostenDaten['einstellungen']>;
+  const zuordnung: KostenDaten['zuordnung'] = {
+    ...s.zuordnung,
+    ...zo,
+    ueberzug: { ...s.zuordnung.ueberzug, ...zo.ueberzug },
+    borduere: { ...s.zuordnung.borduere, ...zo.borduere },
+    streusel: { ...s.zuordnung.streusel, ...zo.streusel },
+    topper: { ...s.zuordnung.topper, ...zo.topper },
+    platte: { ...s.zuordnung.platte, ...zo.platte },
+  };
+  // Neue Deko bringt eigene Rezepte und Zutaten mit: Was gespeicherten Daten fehlt, kommt aus den Standarddaten dazu
+  const rezepte = Array.isArray(roh.rezepte) ? [...roh.rezepte] : s.rezepte;
+  const zutaten = Array.isArray(roh.zutaten) ? [...roh.zutaten] : s.zutaten;
+  const gebraucht = new Set([zuordnung.ueberzug, zuordnung.borduere, zuordnung.streusel, zuordnung.topper].flatMap((l) => Object.values(l)));
+  for (const r of s.rezepte) if (gebraucht.has(r.id) && !rezepte.some((x) => x.id === r.id)) {
+    rezepte.push(r);
+    for (const p of r.positionen) {
+      const z = s.zutaten.find((x) => x.id === p.zutat);
+      if (z && !zutaten.some((x) => x.id === z.id)) zutaten.push(z);
+    }
+  }
   return {
     version: 1,
     katalog: Array.isArray(roh.katalog) ? roh.katalog : s.katalog,
-    zutaten: Array.isArray(roh.zutaten) ? roh.zutaten : s.zutaten,
-    rezepte: Array.isArray(roh.rezepte) ? roh.rezepte : s.rezepte,
-    zuordnung: {
-      ...s.zuordnung,
-      ...zo,
-      ueberzug: { ...s.zuordnung.ueberzug, ...zo.ueberzug },
-      borduere: { ...s.zuordnung.borduere, ...zo.borduere },
-      streusel: { ...s.zuordnung.streusel, ...zo.streusel },
-      topper: { ...s.zuordnung.topper, ...zo.topper },
-      platte: { ...s.zuordnung.platte, ...zo.platte },
-    },
+    zutaten,
+    rezepte,
+    zuordnung,
     einstellungen: {
       ...s.einstellungen,
       ...ei,

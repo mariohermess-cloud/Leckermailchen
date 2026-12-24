@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { istMetallic } from '../archiv/farben';
 import type { UeberzugEintrag } from '../modell/typen';
-import { buttercreamNormal, combedNormal, fondantNormal, nakedTextures } from './textures';
+import { buttercreamNormal, combedNormal, farbSpiel, fondantNormal, nakedTextures, spachtelNormal } from './textures';
 import type { UvMode } from './tierSurface';
 
 export interface CoatingLook {
@@ -11,8 +11,21 @@ export interface CoatingLook {
   texSize: number;
 }
 
+const angepasst = new Map<THREE.Texture, THREE.Texture>();
+/** Relief für Wände, deren Bild einmal um den Kuchen und einmal über die Höhe läuft. */
+function reliefFuerWand(t: THREE.Texture): THREE.Texture {
+  let k = angepasst.get(t);
+  if (!k) {
+    k = t.clone();
+    k.repeat.set(2, 0.6);
+    k.needsUpdate = true;
+    angepasst.set(t, k);
+  }
+  return k;
+}
+
 /** Material for the skin of a tier, derived from the archive entry and the chosen colour. */
-export function coatingMaterial(ueberzug: UeberzugEintrag, hex: string): CoatingLook {
+export function coatingMaterial(ueberzug: UeberzugEintrag, hex: string, hex2 = '#f2a8c0'): CoatingLook {
   const material = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(hex),
     roughness: ueberzug.rauheit,
@@ -29,8 +42,13 @@ export function coatingMaterial(ueberzug: UeberzugEintrag, hex: string): Coating
   switch (ueberzug.textur) {
     case 'buttercreme':
       material.normalMap = buttercreamNormal();
-      material.normalScale = new THREE.Vector2(0.3, 0.3);
+      material.normalScale = new THREE.Vector2(0.32, 0.32);
       texSize = 16;
+      break;
+    case 'rustikal':
+      material.normalMap = spachtelNormal();
+      material.normalScale = new THREE.Vector2(0.85, 0.85);
+      texSize = 17;
       break;
     case 'gekaemmt':
       material.normalMap = combedNormal();
@@ -50,9 +68,20 @@ export function coatingMaterial(ueberzug: UeberzugEintrag, hex: string): Coating
     }
     case 'glatt':
       material.normalMap = fondantNormal();
-      material.normalScale = new THREE.Vector2(0.12, 0.12);
+      material.normalScale = new THREE.Vector2(0.2, 0.2);
       texSize = 22;
       break;
+  }
+  if (ueberzug.farbspiel) {
+    material.color.set('#ffffff');
+    material.sheenColor.set('#ffffff');
+    material.map = farbSpiel(ueberzug.farbspiel, hex, hex2);
+    if (ueberzug.farbspiel !== 'marmor') {
+      // Farbe folgt der Wandhöhe, das Relief wiederholt sich wie gewohnt
+      uvMode = 'fit';
+      texSize = 34;
+      if (material.normalMap) material.normalMap = reliefFuerWand(material.normalMap);
+    }
   }
   return { material, uvMode, texSize };
 }

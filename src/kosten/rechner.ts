@@ -163,6 +163,8 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten, heute = new Date()
     if (istMetallic(e.farbe)) verwende(zo.metallic, { flaeche }, gruppe, 'Metallic-Überzug', m.metallic * 3);
     else if (hell(e.farbe) < 225 && e.ueberzug !== 'ganache' && e.ueberzug !== 'naked') verwende(zo.einfaerben, { flaeche }, gruppe, 'Überzug einfärben', m.farbe);
 
+    if (finde(archiv.ueberzuege, e.ueberzug).farbspiel) verwende(zo.farbeMischen, { stueck: 1 }, gruppe, 'Zweite Farbe', m.farbe);
+
     for (const [b, name] of [
       [e.borduereUnten, 'Bordüre unten'],
       [e.borduereOben, 'Bordüre oben'],
@@ -192,7 +194,8 @@ export function berechne(k: KuchenKonfig, daten: KostenDaten, heute = new Date()
 
   for (const t of k.topper) {
     const eintrag = finde(archiv.topper, t.typ);
-    verwende(zo.topper[t.typ], { stueck: t.anzahl }, 'Deko', `${t.anzahl} × ${eintrag.name}`, m.topper * t.anzahl);
+    // größere Stücke brauchen mehr Material, die Arbeit wächst nur wenig
+    verwende(zo.topper[t.typ], { stueck: t.anzahl * t.groesse ** 2 }, 'Deko', `${t.anzahl} × ${eintrag.name}`, m.topper * t.anzahl * (eintrag.arbeit ?? 1) * (0.7 + 0.3 * t.groesse));
     if (eintrag.faerbbar) dekoFarbe(t.farbe);
   }
 

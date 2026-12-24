@@ -4,6 +4,37 @@ import { emptySample, insetOutline, pointInOutline, sampleOutline } from './outl
 import type { Rng } from './random';
 import { emptySurfacePoint, type TierSurface } from './tierSurface';
 
+/** Flacher, gewölbter Splitter (Mandel, Schokolade, Blattgold): lang in y, dünn in x, `rau` = zackiger Rand. */
+function splitter(lang: number, breit: number, dick: number, woelbung: number, rau: number): THREE.BufferGeometry {
+  const n = 14;
+  const position: number[] = [];
+  const index: number[] = [];
+  for (const seite of [1, -1]) {
+    const ab = position.length / 3;
+    position.push(seite * dick * 0.6, 0, 0);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const r = 1 - rau * (0.5 + 0.5 * Math.sin(i * 12.9898) * Math.cos(i * 4.1));
+      const y = Math.cos(a) * lang * r;
+      position.push(seite * dick * 0.3 - woelbung * (y / lang) ** 2, y, Math.sin(a) * breit * r);
+      const p = ab + 1 + i;
+      const q = ab + 1 + ((i + 1) % n);
+      if (seite > 0) index.push(ab, p, q);
+      else index.push(ab, q, p);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const p = 1 + i;
+    const q = 1 + ((i + 1) % n);
+    index.push(p, p + n + 1, q, q, p + n + 1, q + n + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 function sprinkleGeometry(art: StreuselEintrag['art']): { geometry: THREE.BufferGeometry; thickness: number } {
   switch (art) {
     case 'perlen':
@@ -24,15 +55,18 @@ function sprinkleGeometry(art: StreuselEintrag['art']): { geometry: THREE.Buffer
       return { geometry: g, thickness: 0.03 };
     }
     case 'mandeln': {
-      // flaked almonds: thin, slightly irregular ovals
-      const g = new THREE.SphereGeometry(1, 10, 6);
-      g.scale(0.035, 0.62, 0.36);
-      return { geometry: g, thickness: 0.035 };
+      // flaked almonds: thin, slightly curved ovals
+      return { geometry: splitter(0.62, 0.38, 0.05, 0.12, 0.08), thickness: 0.05 };
+    }
+    case 'krokant': {
+      return { geometry: splitter(0.5, 0.34, 0.1, 0.1, 0.45), thickness: 0.1 };
+    }
+    case 'blattgold': {
+      return { geometry: splitter(0.34, 0.24, 0.02, 0.1, 0.7), thickness: 0.03 };
     }
     case 'raspel': {
-      // chocolate shavings: small flat shards
-      const g = new THREE.BoxGeometry(0.05, 0.42, 0.17);
-      return { geometry: g, thickness: 0.03 };
+      // chocolate shavings: curled flat shards
+      return { geometry: splitter(0.6, 0.23, 0.045, 0.24, 0.3), thickness: 0.06 };
     }
     default:
       // rod-shaped sugar strands; long axis = y
@@ -58,7 +92,10 @@ export function buildSprinkles(
   const { geometry, thickness } = sprinkleGeometry(eintrag.art);
   const rod = eintrag.art === 'staebchen';
   // almond flakes and chocolate shavings are pressed on densely
-  const dense = eintrag.art === 'mandeln' || eintrag.art === 'raspel' ? 2.2 : 1;
+  const gold = eintrag.art === 'blattgold';
+  const dense = eintrag.art === 'mandeln' || eintrag.art === 'raspel' || eintrag.art === 'krokant' ? 4.6 : 1;
+  // gold leaf only sits here and there, in small clusters
+  const duenn = gold ? 0.09 : 1;
 
   const placements: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; tangent: THREE.Vector3 }> = [];
   const s = emptySample();
@@ -72,7 +109,7 @@ export function buildSprinkles(
     const area = insetOutline(top.outline, top.fillet + 0.25);
     const w = area.maxX - area.minX;
     const d = area.maxZ - area.minZ;
-    const target = Math.round(w * d * 0.75 * (0.25 + 1.5 * cfg.menge));
+    const target = Math.round(w * d * 0.75 * (0.25 + 1.5 * cfg.menge) * duenn);
     let tries = 0;
     while (placements.length < target && tries < target * 6) {
       tries++;
@@ -88,7 +125,7 @@ export function buildSprinkles(
   }
   if (onRim) {
     const band = 2.6;
-    const target = Math.round(top.outline.length * band * (0.25 + 1.6 * cfg.menge));
+    const target = Math.round(top.outline.length * band * (0.25 + 1.6 * cfg.menge) * duenn);
     for (let i = 0; i < target; i++) {
       sampleOutline(top.outline, rng() * top.outline.length, s);
       const inset = top.fillet + 0.2 + Math.pow(rng(), 1.6) * band;
@@ -101,7 +138,7 @@ export function buildSprinkles(
   }
   if (onSide) {
     const band = Math.min(bottom.sideHeight * 0.6, 6);
-    const target = Math.round(bottom.outline.length * band * (0.15 + 0.9 * cfg.menge));
+    const target = Math.round(bottom.outline.length * band * (0.15 + 0.9 * cfg.menge) * duenn * Math.sqrt(dense));
     const pt = emptySurfacePoint();
     for (let i = 0; i < target; i++) {
       const p = 0.12 + Math.pow(rng(), 2.3) * band;
@@ -115,7 +152,7 @@ export function buildSprinkles(
   }
   if (onWholeSide) {
     const band = bottom.sideHeight;
-    const target = Math.min(9000, Math.round(bottom.outline.length * band * (0.35 + 1.9 * cfg.menge) * dense));
+    const target = Math.min(9000, Math.round(bottom.outline.length * band * (0.35 + 1.9 * cfg.menge) * dense * duenn));
     const pt = emptySurfacePoint();
     for (let i = 0; i < target; i++) {
       bottom.at(rng() * bottom.outline.length, 0.1 + rng() * (band - 0.1), thickness * (0.8 + rng() * 0.8), pt);
@@ -128,7 +165,7 @@ export function buildSprinkles(
   }
   if (placements.length === 0) return null;
 
-  const metallic = palette.metallic === true && !eintrag.farben;
+  const metallic = gold || (palette.metallic === true && !eintrag.farben);
   const material = new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
     roughness: metallic ? 0.3 : eintrag.farben ? 0.6 : 0.42,
@@ -155,10 +192,10 @@ export function buildSprinkles(
     spin.setFromAxisAngle(xAxis, rng() * Math.PI * 2);
     quat.multiply(spin);
     if (rod || dense > 1) {
-      tilt.setFromAxisAngle(zAxis, (rng() - 0.5) * (rod ? 0.35 : 0.7));
+      tilt.setFromAxisAngle(zAxis, (rng() - 0.5) * (rod ? 0.35 : eintrag.art === 'mandeln' ? 0.9 : 1.5));
       quat.multiply(tilt);
     }
-    const k = 0.8 + rng() * 0.5;
+    const k = gold ? 0.5 + rng() * 1.3 : 0.75 + rng() * 0.55;
     scale.set(k, k, k);
     m.compose(pl.pos, quat, scale);
     mesh.setMatrixAt(i, m);

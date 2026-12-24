@@ -1,17 +1,11 @@
-import type { BorduereKonfig, KuchenKonfig, ThemaEintrag } from '../modell/typen';
-import { keinAufleger, leereKonfig, neueEtage, neueSchrift, neuesSymbol, neuerTopper } from '../modell/konfig';
+import type { ThemaEintrag, ThemaGruppe } from '../modell/typen';
+import { keinAufleger, neueEtage, neueSchrift, neuesSymbol, neuerTopper } from '../modell/konfig';
 import { farbeNachId as f } from './farben';
+import { bord, deko, konfig, schild, stecker, zahl } from './themenHilfe';
+import { themenNachFotos } from './themenNachFotos';
 
-function konfig(teil: Partial<KuchenKonfig>): KuchenKonfig {
-  return { ...leereKonfig(), ...teil };
-}
-const bord = (typ: string, farbe: string): BorduereKonfig => ({ typ, farbe: f(farbe) });
-const stecker = (farbe: string, teil = {}) =>
-  neueSchrift({ text: 'Happy Birthday', schrift: 'greatVibes', ort: 'stecker', farbe: f(farbe), groesse: 2.3, versatz: -0.55, ...teil });
-const schild = (text: string, form: string, schildFarbe: string, teil = {}) =>
-  neueSchrift({ text, schrift: 'dancingScript', farbe: f('schoko'), groesse: 1.7, schild: form, schildFarbe: f(schildFarbe), versatz: 0.5, ...teil });
-const zahl = (text: string, farbe: string, teil = {}) =>
-  neueSchrift({ text, schrift: 'fredoka', ort: 'stehend', farbe: f(farbe), groesse: 5.5, x: 0.4, versatz: -0.15, ...teil });
+/** Filter über der Galerie und im Schritt „Vorlage“ */
+export const themaGruppen: Array<[ThemaGruppe | 'alle', string]> = [['alle', 'Alle'], ['schlicht', 'Schlicht'], ['geburtstag', 'Geburtstag'], ['kinder', 'Kinder'], ['feste', 'Hochzeit, Taufe, Liebe']];
 
 /**
  * Vorlagen = komplette Designs als Startpunkt, die der Kunde frei verändert.
@@ -44,7 +38,7 @@ export const themen: ThemaEintrag[] = [
     konfig: konfig({
       thema: 'naked',
       etagen: [neueEtage({ durchmesser: 20, hoehe: 10, ueberzug: 'naked', teig: 'biskuit', fuellung: 'fuellungMascarpone', farbe: f('cremeweiss') })],
-      topper: [neuerTopper({ typ: 'beerenmix', anordnung: 'halbmond', anzahl: 9 })],
+      topper: [neuerTopper({ typ: 'beerenmix', anordnung: 'halbmond', anzahl: 16 })],
       seed: 5,
     }),
   },
@@ -99,7 +93,7 @@ export const themen: ThemaEintrag[] = [
     konfig: konfig({
       thema: 'sahne-erdbeer',
       etagen: [neueEtage({ durchmesser: 24, hoehe: 9, ueberzug: 'gekaemmt', teig: 'biskuit', fuellung: 'fuellungSahneErdbeer', farbe: f('weiss'), borduereOben: bord('tupfen', 'weiss'), borduereUnten: bord('tupfen', 'weiss') })],
-      topper: [neuerTopper({ typ: 'erdbeeren', anordnung: 'halbmond', anzahl: 7 })],
+      topper: [deko('erdbeerenGruen', 'halbmond', 8, 'rot')],
       schrift: [zahl('17', 'rosa', { x: 0.35 }), schild('Lea', 'wolke', 'rosa', { x: 0.1 })],
       seed: 3,
     }),
@@ -127,14 +121,14 @@ export const themen: ThemaEintrag[] = [
     name: 'Früchtetorte',
     anlass: 'Geburtstag · Feier',
     gruppe: 'geburtstag',
-    beschreibung: 'Rechteckige Sahnetorte mit Mandelrand und Beeren',
+    beschreibung: 'Rechteckige Sahnetorte mit Mandelrand, dicht belegt mit Obst',
     quelle: ['K038', 'K343'],
     konfig: konfig({
       thema: 'fruechte-blech',
       form: 'rechteck',
       etagen: [neueEtage({ durchmesser: 34, hoehe: 7, ueberzug: 'sahne', teig: 'biskuit', fuellung: 'fuellungSahneErdbeer', farbe: f('cremeweiss'), borduereOben: bord('tupfen', 'cremeweiss') })],
       streusel: { typ: 'mandeln', palette: 'weiss', menge: 0.8, bereich: 'seiteGanz' },
-      topper: [neuerTopper({ typ: 'beerenmix', anordnung: 'verstreut', anzahl: 22 })],
+      topper: [deko('obstmix', 'flaeche', 52)],
       seed: 4,
     }),
   },
@@ -143,13 +137,13 @@ export const themen: ThemaEintrag[] = [
     name: 'Black & Gold',
     anlass: 'Runder Geburtstag',
     gruppe: 'geburtstag',
-    beschreibung: 'Schwarze Torte mit goldenem Drip, drei Macarons, Zahl und goldenem Schriftzug',
+    beschreibung: 'Schwarze Torte mit goldenen Tropfen, Pralinen, Macarons, Zahl und goldenem Schriftzug',
     quelle: ['K285', 'K335', 'K493', 'K437'],
     konfig: konfig({
       thema: 'schwarz-gold',
-      etagen: [neueEtage({ durchmesser: 20, hoehe: 12, ueberzug: 'fondant', farbe: f('schwarz'), drip: { aktiv: true, farbe: f('gold'), laenge: 0.5, dichte: 0.6 }, borduereUnten: bord('perlen', 'gold') })],
-      topper: [neuerTopper({ typ: 'macarons', anordnung: 'halbmond', anzahl: 3, farbe: f('gold') })],
-      schrift: [stecker('gold'), zahl('18', 'cremeweiss', { schrift: 'playfair', x: 0.32, versatz: 0.3, groesse: 5 })],
+      etagen: [neueEtage({ durchmesser: 20, hoehe: 12, ueberzug: 'fondant', farbe: f('schwarz'), drip: { aktiv: true, farbe: f('gold'), laenge: 0.5, dichte: 0.6, deckel: false }, borduereUnten: bord('perlen', 'gold') })],
+      topper: [deko('goldmix', 'halbmond', 20, 'gold')],
+      schrift: [stecker('gold'), zahl('18', 'gold', { schrift: 'playfair', x: 0.32, versatz: 0.3, groesse: 5 })],
       seed: 6,
     }),
   },
@@ -158,16 +152,16 @@ export const themen: ThemaEintrag[] = [
     name: 'Hochzeit mit Rosenweiß',
     anlass: 'Hochzeit',
     gruppe: 'feste',
-    beschreibung: 'Drei Etagen in Elfenbein mit weißen Zuckerrosen und Perlenrand',
+    beschreibung: 'Drei gespachtelte Etagen in Elfenbein, weiße Rosen laufen seitlich hinab',
     quelle: ['K288', 'K259', 'K342', 'K139'],
     konfig: konfig({
       thema: 'hochzeit',
       etagen: [
-        neueEtage({ durchmesser: 30, hoehe: 11, ueberzug: 'buttercreme', farbe: f('cremeweiss'), borduereUnten: bord('perlenFein', 'weiss') }),
-        neueEtage({ durchmesser: 22, hoehe: 11, ueberzug: 'buttercreme', farbe: f('cremeweiss'), borduereUnten: bord('perlenFein', 'weiss') }),
-        neueEtage({ durchmesser: 15, hoehe: 11, ueberzug: 'buttercreme', farbe: f('cremeweiss'), borduereUnten: bord('perlenFein', 'weiss') }),
+        neueEtage({ durchmesser: 30, hoehe: 11, ueberzug: 'rustikal', farbe: f('cremeweiss'), borduereUnten: bord('perlenFein', 'weiss') }),
+        neueEtage({ durchmesser: 22, hoehe: 11, ueberzug: 'rustikal', farbe: f('cremeweiss'), borduereUnten: bord('perlenFein', 'weiss') }),
+        neueEtage({ durchmesser: 15, hoehe: 11, ueberzug: 'rustikal', farbe: f('cremeweiss'), borduereUnten: bord('perlenFein', 'weiss') }),
       ],
-      topper: [neuerTopper({ typ: 'rosen', anordnung: 'mitte', anzahl: 5, farbe: f('weiss') })],
+      topper: [deko('rosen', 'kaskade', 9, 'weiss', { groesse: 1.2 }), deko('schleierkraut', 'kaskade', 7)],
       seed: 2,
     }),
   },
@@ -181,7 +175,7 @@ export const themen: ThemaEintrag[] = [
     konfig: konfig({
       thema: 'blueten-gold',
       etagen: [neueEtage({ durchmesser: 18, hoehe: 14, ueberzug: 'fondant', farbe: f('weiss'), borduereUnten: bord('perlenFein', 'weiss') })],
-      topper: [neuerTopper({ typ: 'blueten', anordnung: 'halbmond', anzahl: 6, farbe: f('rosa') })],
+      topper: [neuerTopper({ typ: 'blueten', anordnung: 'kaskade', anzahl: 11, farbe: f('rosa') })],
       streusel: { typ: 'perlen', palette: 'gold', menge: 0.25, bereich: 'obenRand' },
       schrift: [neueSchrift({ text: '50', schrift: 'playfair', ort: 'seite', farbe: f('gold'), groesse: 4.5 }), stecker('gold')],
       seed: 9,
@@ -230,9 +224,9 @@ export const themen: ThemaEintrag[] = [
       thema: 'regenbogen',
       etagen: [neueEtage({ durchmesser: 18, hoehe: 13, ueberzug: 'fondant', farbe: f('weiss'), borduereUnten: bord('muscheln', 'rot'), borduereOben: bord('muscheln', 'rot') })],
       symbole: [
-        neuesSymbol({ symbol: 'regenbogen', ort: 'stehend', groesse: 11, x: -0.1, y: -0.4 }),
         neuesSymbol({ symbol: 'herz', farbe: f('rot'), ort: 'seite', groesse: 2.2, hoehe: 0.55, anzahl: 9 }),
       ],
+      topper: [deko('regenbogen', 'frei', 1, 'weiss', { y: -0.45, groesse: 1.15 })],
       schrift: [zahl('4', 'gelb', { x: 0.55, versatz: 0.1, groesse: 5 }), schild('Mia', 'oval', 'gelb', { versatz: 0.6, x: -0.2, groesse: 1.4 })],
       seed: 8,
     }),
@@ -305,8 +299,8 @@ export const themen: ThemaEintrag[] = [
       etagen: [neueEtage({ durchmesser: 24, hoehe: 9, ueberzug: 'fondant', farbe: f('mint'), borduereUnten: bord('gras', 'hellgruen') })],
       symbole: [
         neuesSymbol({ symbol: 'fussball', ort: 'seite', groesse: 3.6, hoehe: 0.6, anzahl: 6 }),
-        neuesSymbol({ symbol: 'fussball', ort: 'stehend', groesse: 7, x: -0.35, y: -0.4 }),
       ],
+      topper: [deko('fussball', 'frei', 1, 'weiss', { x: -0.5, y: -0.5, groesse: 1.2 })],
       schrift: [schild('Dylan', 'wolke', 'hellblau', { x: 0 }), zahl('11', 'blau', { x: 0.45, versatz: -0.3, groesse: 4.5 })],
       seed: 2,
     }),
@@ -445,4 +439,5 @@ export const themen: ThemaEintrag[] = [
       seed: 34,
     }),
   },
+  ...themenNachFotos,
 ];

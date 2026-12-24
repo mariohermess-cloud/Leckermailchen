@@ -34,6 +34,8 @@ export function buildDrip(surface: TierSurface, cfg: DripKonfig, rng: Rng): THRE
   const T = DRIP_THICKNESS;
   const edge = 0.2;
   const hidden = 0.045;
+  const voll = cfg.deckel !== false;
+  const beginn = surface.filletArc * 0.25;
   const rim = surface.filletArc + 0.28;
   const maxLen = Math.max(0.4, Math.min((0.12 + 0.62 * cfg.laenge) * surface.sideHeight, surface.sideHeight - 1.0));
 
@@ -87,6 +89,8 @@ export function buildDrip(surface: TierSurface, cfg: DripKonfig, rng: Rng): THRE
         const tipDist = Math.hypot(dist, q - (drop.end - rad));
         bulb = Math.max(bulb, Math.exp(-((tipDist / (drop.w * 1.25)) ** 2)));
       }
+      // ohne Deckel beginnt die Glasur als schmale Linie an der Kante
+      if (!voll) m = Math.min(m, q - beginn - 0.5 * wave);
       const x = clamp(m / edge, 0, 1);
       const bead = Math.sqrt(1 - (1 - x) * (1 - x));
       const offset = m > 0 ? T * bead * (1 + 0.75 * bulb) : -hidden;
@@ -142,6 +146,7 @@ export function buildDrip(surface: TierSurface, cfg: DripKonfig, rng: Rng): THRE
   }
 
   // flat pool on top
+  if (voll) {
   const capStart = na * (nq + 1);
   const ring: THREE.Vector2[] = [];
   for (let i = 0; i < na; i++) {
@@ -154,6 +159,7 @@ export function buildDrip(surface: TierSurface, cfg: DripKonfig, rng: Rng): THRE
     ring.push(new THREE.Vector2(position[k * 3], position[k * 3 + 2]));
   }
   appendCap(ring, capStart, position, index);
+  }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));

@@ -202,10 +202,9 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
 
   /* ---------- Alle Vorlagen: Bild = genau die Torte, die sich öffnet ---------- */
   const galerie = el('galerie');
-  const GRUPPEN: Array<[ThemaGruppe | 'alle', string]> = [['alle', 'Alle'], ['schlicht', 'Schlicht'], ['geburtstag', 'Geburtstag'], ['kinder', 'Kinder'], ['feste', 'Hochzeit, Taufe, Liebe']];
   let gruppe: ThemaGruppe | 'alle' = 'alle';
   const filter = el('galerie-filter');
-  for (const [id, name] of GRUPPEN) {
+  for (const [id, name] of archiv.themaGruppen) {
     const anzahl = id === 'alle' ? archiv.themen.length : archiv.themen.filter((t) => t.gruppe === id).length;
     const b = h('button', { type: 'button', 'aria-pressed': String(id === gruppe) }, `${name} (${anzahl})`);
     b.addEventListener('click', () => {
