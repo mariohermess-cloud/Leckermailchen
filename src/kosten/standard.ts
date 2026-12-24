@@ -259,6 +259,12 @@ export function standardDaten(): KostenDaten {
         { tage: 6, prozent: 15 },
       ],
       minVorlauf: 1,
+      kalender: { wochentageZu: [], sperrtage: [], maxProTag: 0, vorlaufEtagen: 5 },
+      probierbox: { aktiv: true, preis: 29, sorten: 4, anrechnungAb: 200 },
+      anzahlungProzent: 30,
+      zahlLink: '',
+      impressum: '',
+      datenschutz: '',
       allergieOptionen: [
         { id: 'glutenfrei', name: 'Glutenfrei', prozent: 40, minuten: 30, aktiv: true },
         { id: 'laktosefrei', name: 'Laktosefrei', prozent: 20, minuten: 10, aktiv: true },

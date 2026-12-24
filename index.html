@@ -36,7 +36,7 @@
             <section class="held" aria-labelledby="held-titel">
               <div class="held-text">
                 <h1 id="held-titel">Sieh deine Torte, bevor wir sie backen.</h1>
-                <p>Wähle eine von 22 Torten und deine Gästezahl. Größe und Preis stehen sofort da.</p>
+                <p>Wähle eine von <span id="anzahl">26</span> Torten und deine Gästezahl. Größe und Preis stehen sofort da.</p>
               </div>
               <div class="held-wahl">
                 <div class="stil-kopf">
@@ -113,6 +113,14 @@
           </div>
         </section>
 
+        <section class="probierbox" id="probierbox" aria-labelledby="probierbox-titel" hidden>
+          <div>
+            <h2 id="probierbox-titel">Unsicher beim Geschmack? Probier vorher.</h2>
+            <p id="probierbox-text"></p>
+          </div>
+          <button class="taste" id="probierbox-los" type="button">Probierbox anfragen</button>
+        </section>
+
         <section class="bestellen" id="bestellen" aria-labelledby="bestellen-titel">
           <h2 id="bestellen-titel">Gut zu wissen vor der Bestellung</h2>
           <div id="fragen"></div>
@@ -126,7 +134,7 @@
       <footer class="fusszeile">
         <p class="marke">Leckermailchen</p>
         <p id="kontakt"></p>
-        <p><a href="#gestalten">Gestalten</a> <a href="#preis">Preis</a> <a href="#bestellen">Bestellen</a></p>
+        <p><a href="#gestalten">Gestalten</a> <a href="#preis">Preis</a> <a href="#bestellen">Bestellen</a> <span id="recht"></span></p>
       </footer>
     </div>
 

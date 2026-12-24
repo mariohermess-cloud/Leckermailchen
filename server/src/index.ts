@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { anfrageAnnehmen, belegung, verwaltung, type Anfrage } from './anfragen';
 
 /**
  * Leckermailchen-Server (Cloudflare Worker)
@@ -6,9 +7,13 @@ import Anthropic from '@anthropic-ai/sdk';
  *   POST /wunsch     Kundenwunsch (Text, optional Foto) → Tortenvorschlag als JSON (Claude)
  *   POST /ereignis   anonymes Ereignis zählen (Vorlage, Motiv, Anfrage …) für die Trend-Statistik
  *   GET  /statistik  Zählerstände (nur mit Admin-Schlüssel)
+ *   GET  /belegung   zugesagte Bestellungen je Tag (nur Anzahl) und gesperrte Tage
+ *   POST /anfrage    Kundenanfrage speichern (siehe anfragen.ts)
+ *   /anfragen…, /kalender  Verwaltung der Anfragen und Tage (nur mit Admin-Schlüssel)
  *
- * Es werden keine personenbezogenen Daten gespeichert: Wunschtexte und Fotos werden nur an Claude
- * weitergereicht und nicht abgelegt; die Statistik besteht nur aus Zählern je Monat.
+ * Wunschtexte und Inspirationsfotos für den KI-Assistenten werden nur an Claude weitergereicht und nicht
+ * abgelegt; die Statistik besteht nur aus Zählern je Monat. Anfragen enthalten Kundendaten und löschen
+ * sich nach 180 Tagen.
  */
 
 export interface Env {
@@ -18,6 +23,8 @@ export interface Env {
   ERLAUBTE_ORIGIN: string;
   /** Wunsch-Anfragen je Stunde und Besucher */
   WUNSCH_LIMIT?: string;
+  /** optional: Adresse, die bei jeder neuen Anfrage eine kurze Nachricht ohne Kundendaten bekommt (z. B. ntfy.sh oder Home-Assistant-Webhook) */
+  MELDE_URL?: string;
   STATISTIK: KVNamespace;
 }
 
@@ -147,8 +154,7 @@ function systemPrompt(o: Optionen): string {
   ].join('\n');
 }
 
-async function anfragenBegrenzen(request: Request, env: Env): Promise<boolean> {
-  const limit = Number(env.WUNSCH_LIMIT ?? '15');
+async function anfragenBegrenzen(request: Request, env: Env, art = '', limit = Number(env.WUNSCH_LIMIT ?? '15')): Promise<boolean> {
   const ip = request.headers.get('cf-connecting-ip') ?? 'unbekannt';
   // nur ein gekürzter Hash, keine IP-Adresse speichern
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip))))
@@ -156,7 +162,7 @@ async function anfragenBegrenzen(request: Request, env: Env): Promise<boolean> {
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
   const stunde = new Date().toISOString().slice(0, 13);
-  const schluessel = `limit:${stunde}:${hash}`;
+  const schluessel = `limit:${art}${stunde}:${hash}`;
   const anzahl = Number((await env.STATISTIK.get(schluessel)) ?? '0');
   if (anzahl >= limit) return false;
   await env.STATISTIK.put(schluessel, String(anzahl + 1), { expirationTtl: 7200 });
@@ -220,9 +226,20 @@ async function ereignis(request: Request, env: Env, cors: Record<string, string>
   return new Response(null, { status: 204, headers: cors });
 }
 
-async function statistik(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+function istAdmin(request: Request, env: Env): boolean {
   const schluessel = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  if (!env.ADMIN_SCHLUESSEL || schluessel !== env.ADMIN_SCHLUESSEL) return json({ fehler: 'Nicht berechtigt' }, 401, cors);
+  return !!env.ADMIN_SCHLUESSEL && schluessel === env.ADMIN_SCHLUESSEL;
+}
+
+async function melden(a: Anfrage, env: Env): Promise<void> {
+  if (!env.MELDE_URL) return;
+  const text = `Neue ${a.art === 'probierbox' ? 'Probierbox-Anfrage' : 'Tortenanfrage'} ${a.id} für ${a.termin.split('-').reverse().join('.')}`;
+  const antwort = await fetch(env.MELDE_URL, { method: 'POST', body: text }).catch((e: Error) => e);
+  if (antwort instanceof Error || !antwort.ok) console.error('Meldung fehlgeschlagen', antwort instanceof Error ? antwort.message : antwort.status);
+}
+
+async function statistik(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  if (!istAdmin(request, env)) return json({ fehler: 'Nicht berechtigt' }, 401, cors);
   const zaehler: Array<{ monat: string; art: string; id: string; anzahl: number }> = [];
   let cursor: string | undefined;
   do {
@@ -237,13 +254,25 @@ async function statistik(request: Request, env: Env, cors: Record<string, string
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const cors = corsKoepfe(request, env);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const pfad = new URL(request.url).pathname;
     if (request.method === 'POST' && pfad === '/wunsch') return wunsch(request, env, cors);
     if (request.method === 'POST' && pfad === '/ereignis') return ereignis(request, env, cors);
     if (request.method === 'GET' && pfad === '/statistik') return statistik(request, env, cors);
+    if (request.method === 'GET' && pfad === '/belegung') return json(...(await belegung(env)), cors);
+    if (request.method === 'POST' && pfad === '/anfrage') {
+      if (!(await anfragenBegrenzen(request, env, 'anfrage:', 8))) return json({ fehler: 'Zu viele Anfragen – bitte in einer Stunde erneut versuchen.' }, 429, cors);
+      const { antwort, neu } = await anfrageAnnehmen(await request.json().catch(() => null), env);
+      if (neu) ctx.waitUntil(melden(neu, env));
+      return json(...antwort, cors);
+    }
+    if (pfad.startsWith('/anfragen') || pfad === '/kalender') {
+      if (!istAdmin(request, env)) return json({ fehler: 'Nicht berechtigt' }, 401, cors);
+      const antwort = await verwaltung(request.method, pfad, () => request.json().catch(() => null), env);
+      if (antwort) return json(...antwort, cors);
+    }
     if (request.method === 'GET' && pfad === '/') return json({ dienst: 'Leckermailchen', ok: true }, 200, cors);
     return json({ fehler: 'Nicht gefunden' }, 404, cors);
   },

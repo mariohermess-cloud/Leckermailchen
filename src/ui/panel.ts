@@ -33,10 +33,19 @@ import { groesseFuerGaeste } from '../modell/gaeste';
 import { fuerGaeste } from '../modell/groesse';
 import { auswahl, farbwahl, feld, h, kacheln, knopf, prozent, regler, schalter, svg, textfeld } from './elemente';
 import { galerieBild, galerieVorschau, motivGalerie } from '../archiv/galerieBilder';
-import { anfrageKopieren, anfrageSenden } from './anfrage';
+import { echtesFoto } from '../archiv/echteFotos';
+import { anfrageAbschicken, beiBelegung, belegungLaden, belegungStand, direktMoeglich } from '../ki/anfragen';
+import { datumText, STATUS_TEXT, tagStatus, vorlaufTage } from '../modell/kalender';
+import { linkOhneFoto, teilenLink } from '../modell/link';
+import { anfrageKopieren, anfrageSenden, zusammenfassung } from './anfrage';
+import { kalender, kalenderLegende } from './kalender';
+import { kontaktFehler, kontaktFelder, type Kontakt } from './kontaktfelder';
+import { schneideplanDialog } from './schneideplan';
+import { zeichnungZuschneiden } from './zuschneiden';
 import { anfrageZaehlen, zaehle } from '../ki/statistik';
 import { kiVorschlag, lokalerVorschlag, serverAdresse, vorschlagAnwenden } from '../ki/wunsch';
 import { bildEinlesen } from './bild';
+import { dialog } from './dialog';
 import type { Store } from './store';
 
 export interface PanelAktionen {
@@ -82,6 +91,8 @@ export class Panel {
       else this.preisAktualisieren();
     });
     kosten.abonnieren(() => this.render());
+    beiBelegung(() => this.render());
+    void belegungLaden();
     this.render();
   }
 
@@ -187,9 +198,11 @@ export class Panel {
   /** Bleibt unten sichtbar: Preis und der nächste Schritt. */
   private leiste(): HTMLElement {
     const letzter = this.schritt === SCHRITTE.length - 1;
+    const senden = this.gesendet ? 'Anfrage gesendet' : this.sendet ? 'Wird gesendet …' : direktMoeglich() ? 'Anfrage abschicken' : kosten.daten.einstellungen.anfrageEmail.trim() ? 'Anfrage senden' : 'Anfrage kopieren';
     const weiter = letzter
-      ? knopf(kosten.daten.einstellungen.anfrageEmail.trim() ? 'Anfrage senden' : 'Anfrage kopieren', () => this.absenden(), 'haupt gross')
+      ? knopf(senden, () => this.absenden(), 'haupt gross')
       : knopf(`Weiter: ${SCHRITTE[this.schritt + 1].name}`, () => this.geheZu(this.schritt + 1), 'haupt gross');
+    weiter.disabled = letzter && (this.sendet || !!this.gesendet);
     weiter.dataset.fokus = 'weiter';
     this.preisEl = kosten.daten.einstellungen.preisAnzeigen ? h('div', { class: 'preis', 'aria-live': 'polite' }) : null;
     this.preisAktualisieren();
@@ -248,6 +261,8 @@ export class Panel {
         zaehle('vorlage', thema.id);
       });
       raster.append(karte);
+      const echt = this.k.thema === thema.id ? echtesFoto(thema.id) : null;
+      if (echt) raster.append(h('figure', { class: 'echtes-foto' }, h('img', { src: echt.bild, alt: echt.text, loading: 'lazy' }), h('figcaption', {}, h('strong', {}, 'Ähnlich schon gebacken'), echt.text)));
     }
     return [raster];
   }
@@ -676,6 +691,17 @@ export class Panel {
     const eigenes = a.bild !== null && a.katalog === null && a.galerie === null;
     const hochladen = knopf(eigenes ? 'Anderes Foto wählen' : 'Eigenes Foto hochladen', () => datei.click(), 'haupt');
     hochladen.disabled = !a.rechte;
+    const rund = a.form === 'rund' || (a.form === 'ganz' && this.k.form !== 'rechteck');
+    const zeichnung = h('input', { type: 'file', accept: 'image/*', class: 'versteckt' });
+    zeichnung.addEventListener('change', () => {
+      const file = zeichnung.files?.[0];
+      zeichnung.value = '';
+      if (!file) return;
+      void zeichnungZuschneiden(file, rund, (url) => this.umbau((k) => Object.assign(lies(k), { bild: url, katalog: null, galerie: null }))).catch(() => dialog('Bild nicht lesbar', h('p', {}, 'Bitte nimm ein Foto im Format JPG oder PNG.')));
+    });
+    const malen = knopf('Zeichnung fotografieren', () => zeichnung.click(), 'haupt');
+    malen.disabled = !a.rechte;
+    const vorlage = knopf('Malvorlage (PDF)', () => void import('../druck/malvorlage').then((m) => m.malvorlage(rund).save('malvorlage-torte.pdf')));
     teile.push(
       h(
         'div',
@@ -684,7 +710,10 @@ export class Panel {
           this.umbau((k) => (lies(k).rechte = an)),
         ),
         h('div', { class: 'knopfreihe' }, hochladen, eigenes ? knopf('Foto entfernen', () => this.umbau((k) => (lies(k).bild = null))) : null, datei),
-        h('p', { class: 'hinweis' }, 'Das Foto bleibt auf deinem Gerät und dient nur der Vorschau. Motive mit geschützten Figuren können wir leider nicht drucken.'),
+        h('strong', {}, 'Zeichnung deines Kindes'),
+        h('p', { class: 'hinweis' }, 'Malvorlage drucken, bemalen lassen, fotografieren. Das Papier wird automatisch weiß.'),
+        h('div', { class: 'knopfreihe' }, vorlage, malen, zeichnung),
+        h('p', { class: 'hinweis' }, `${direktMoeglich() ? 'Das Foto bleibt auf deinem Gerät, bis du die Anfrage abschickst.' : 'Das Foto bleibt auf deinem Gerät und dient nur der Vorschau.'} Motive mit geschützten Figuren können wir leider nicht drucken.`),
       ),
     );
     teile.push(
@@ -897,28 +926,32 @@ export class Panel {
   private lieferung(): Node[] {
     const b = this.k.bestellung;
     const e = kosten.daten.einstellungen;
-    const heute = new Date();
-    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const datum = h('input', { type: 'date', value: b.termin, min: iso(heute) });
-    const info = h('p', { class: 'hinweis' });
-    const zeigeInfo = () => {
-      const kalk = berechne(this.k, kosten.daten);
-      const teile: string[] = [];
-      if (kalk.tageBisTermin !== null && kalk.tageBisTermin < e.minVorlauf) teile.push(`⚠ Weniger als ${e.minVorlauf} Tag(e) Vorlauf – bitte vorher anfragen.`);
-      if (kalk.eilProzent > 0) teile.push(`Eilzuschlag ${kalk.eilProzent} %, weil der Termin in ${kalk.tageBisTermin} Tag(en) ist.`);
-      else if (kalk.tageBisTermin !== null && kalk.tageBisTermin >= 0) teile.push('Kein Eilzuschlag.');
-      const stufen = [...e.eilStufen].sort((x, y) => y.tage - x.tage);
-      if (stufen.length && kalk.eilProzent === 0) teile.push(`Tipp: Bestell mehr als ${stufen[0].tage} Tage vorher, dann gibt es keinen Eilzuschlag.`);
-      info.textContent = teile.join(' ');
-    };
-    datum.addEventListener('input', () => {
-      this.setze((k) => (k.bestellung.termin = datum.value));
-      zeigeInfo();
-    });
-    zeigeInfo();
+    const vorlauf = vorlaufTage(this.k.etagen.length, e.minVorlauf, e.kalender);
+    const kalk = berechne(this.k, kosten.daten);
+    const fehler = this.terminFehler(false);
+    const hinweise = [
+      b.termin ? `Gewählt: ${datumText(b.termin, true)}.` : 'Tippe auf einen freien Tag.',
+      kalk.eilProzent > 0 && !fehler ? `Eilzuschlag ${kalk.eilProzent} %, weil der Termin in ${kalk.tageBisTermin} Tag(en) ist.` : '',
+      vorlauf > 1 ? `Wir brauchen mindestens ${vorlauf} Tage Vorlauf.` : '',
+    ];
+    const stufe = Math.max(0, ...e.eilStufen.map((x) => x.tage));
+    if (stufe && kalk.eilProzent === 0 && !b.termin) hinweise.push(`Ab ${stufe + 1} Tagen vorher gibt es keinen Eilzuschlag.`);
     const teile: Node[] = [
-      feld('Wunschtermin', datum),
-      info,
+      kalender({
+        gewaehlt: b.termin,
+        monat: this.kalenderMonat,
+        monatGeaendert: (m) => (this.kalenderMonat = m),
+        status: (t) => tagStatus(t, vorlauf, e.kalender, belegungStand()),
+        waehlbar: (x) => x === 'frei',
+        waehle: (t) => {
+          this.kalenderMonat = t.slice(0, 7);
+          this.umbau((k) => (k.bestellung.termin = t));
+        },
+      }),
+      kalenderLegende(),
+      h('p', { class: 'hinweis' }, hinweise.filter(Boolean).join(' ')),
+      ...(fehler ? [h('p', { class: 'fehlermeldung', role: 'alert' }, fehler)] : []),
+      ...(b.termin ? [h('div', { class: 'knopfreihe' }, knopf('Termin offen lassen', () => this.umbau((k) => (k.bestellung.termin = ''))))] : []),
       kacheln(
         'Übergabe',
         b.lieferung ? 'liefern' : 'abholen',
@@ -940,9 +973,35 @@ export class Panel {
     return teile;
   }
 
+  private kalenderMonat: string | undefined;
+
+  /** Warum der gewählte Termin nicht geht ('' = in Ordnung), z. B. nach einer zusätzlichen Etage oder aus einem alten Link. */
+  private terminFehler(pflicht: boolean): string {
+    const t = this.k.bestellung.termin;
+    if (!t) return pflicht ? 'Bitte wähle oben einen Termin.' : '';
+    const e = kosten.daten.einstellungen;
+    const s = tagStatus(t, vorlaufTage(this.k.etagen.length, e.minVorlauf, e.kalender), e.kalender, belegungStand());
+    return s === 'frei' ? '' : `Der ${datumText(t)} geht leider nicht (${STATUS_TEXT[s]}). Bitte wähle einen anderen Tag.`;
+  }
+
   private anfrageMeldung = '';
+  private kontakt: Kontakt = { name: '', email: '', telefon: '' };
+  private sendet = false;
+  /** Nummer der abgeschickten Anfrage; verhindert versehentliches Doppelsenden */
+  private gesendet = '';
+
+  private melde(text: string): void {
+    this.anfrageMeldung = text;
+    this.offen.add('anfrage');
+    this.render();
+    this.host.querySelector('.anfrage-meldung')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
 
   private absenden(): void {
+    const direkt = direktMoeglich();
+    const fehler = this.terminFehler(direkt) || (direkt ? kontaktFehler(this.kontakt) : '');
+    if (fehler) return this.melde(fehler);
+    if (direkt) return void this.abschicken();
     anfrageZaehlen(this.k);
     if (kosten.daten.einstellungen.anfrageEmail.trim()) {
       void anfrageSenden(this.k, this.wunsch);
@@ -951,24 +1010,69 @@ export class Panel {
     void this.kopieren();
   }
 
+  private async abschicken(): Promise<void> {
+    if (this.sendet || this.gesendet) return;
+    this.sendet = true;
+    this.anfrageMeldung = '';
+    this.render();
+    const k = kopie(this.k);
+    let text: string;
+    try {
+      this.gesendet = await anfrageAbschicken({
+        art: 'torte',
+        ...this.kontakt,
+        termin: k.bestellung.termin,
+        beschreibung: zusammenfassung(k),
+        wunsch: this.wunsch,
+        link: await teilenLink(k),
+        richtpreis: berechne(k, kosten.daten).preis,
+        foto: linkOhneFoto(k) ? (k.aufleger.bild ?? '') : '',
+      });
+      anfrageZaehlen(k);
+      text = `Deine Anfrage ${this.gesendet} ist angekommen. Wir melden uns per E-Mail mit dem genauen Preis.`;
+    } catch (e) {
+      text = `${(e as Error).message} Deine Torte ist noch da, versuch es gleich noch einmal oder kopiere die Anfrage.`;
+    }
+    this.sendet = false;
+    this.melde(text);
+  }
+
   private async kopieren(): Promise<void> {
     const ok = await anfrageKopieren(this.k, this.wunsch);
-    this.anfrageMeldung = ok ? 'Kopiert. Füge die Anfrage in eine Nachricht an uns ein.' : 'Kopieren hat nicht geklappt. Nutze „Link teilen“ und schick uns den Link.';
-    this.offen.add('anfrage');
-    this.render();
-    this.host.querySelector('.anfrage-meldung')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    this.melde(ok ? 'Kopiert. Füge die Anfrage in eine Nachricht an uns ein.' : 'Kopieren hat nicht geklappt. Nutze „Link teilen“ und schick uns den Link.');
   }
 
   private anfrage(): Node[] {
     const mail = kosten.daten.einstellungen.anfrageEmail.trim();
-    const text = h('textarea', { rows: 4, 'data-fokus': 'wunschtext', placeholder: 'z. B. Lieblingsfarben, Thema, Allergien, Uhrzeit der Feier' });
+    const direkt = direktMoeglich();
+    const meldung = h('p', { class: 'anfrage-meldung', role: 'status', hidden: !this.anfrageMeldung }, this.anfrageMeldung);
+    const schneiden = h('div', { class: 'knopfreihe' }, knopf('Schneideplan ansehen', () => schneideplanDialog(this.k)));
+    if (this.gesendet) {
+      return [
+        meldung,
+        schneiden,
+        h('div', { class: 'knopfreihe' }, knopf('Noch eine Anfrage stellen', () => {
+          this.gesendet = '';
+          this.anfrageMeldung = '';
+          this.render();
+        })),
+      ];
+    }
+    const text = h('textarea', { rows: 4, maxlength: 2000, 'data-fokus': 'wunschtext', placeholder: 'z. B. Lieblingsfarben, Thema, Allergien, Uhrzeit der Feier' });
     text.value = this.wunsch;
     text.addEventListener('input', () => (this.wunsch = text.value));
+    const erklaerung = direkt
+      ? 'Wir bekommen deine Torte mit allen Angaben und melden uns per E-Mail. Die Anfrage ist unverbindlich.'
+      : mail
+        ? 'Deine Torte wird mit allen Angaben und einem Link mitgeschickt. Es öffnet sich dein E-Mail-Programm, eigene Fotos hängst du dort an.'
+        : 'Kopiere die Anfrage und schick sie uns als Nachricht. Sie enthält alle Angaben und einen Link zu deiner Torte.';
     return [
       feld('Was sollen wir noch wissen?', text),
-      h('p', { class: 'hinweis' }, mail ? 'Deine Torte wird mit allen Angaben und einem Link mitgeschickt. Es öffnet sich dein E-Mail-Programm, eigene Fotos hängst du dort an.' : 'Kopiere die Anfrage und schick sie uns als Nachricht. Sie enthält alle Angaben und einen Link zu deiner Torte.'),
-      mail ? h('div', { class: 'knopfreihe' }, knopf('Stattdessen kopieren', () => void this.kopieren())) : h('span', { hidden: true }),
-      h('p', { class: 'anfrage-meldung', role: 'status', hidden: !this.anfrageMeldung }, this.anfrageMeldung),
+      ...(direkt ? [kontaktFelder(this.kontakt)] : []),
+      h('p', { class: 'hinweis' }, erklaerung),
+      ...(mail || direkt ? [h('div', { class: 'knopfreihe' }, knopf('Stattdessen kopieren', () => void this.kopieren()))] : []),
+      meldung,
+      schneiden,
     ];
   }
 

@@ -2,17 +2,8 @@ import qrcode from 'qrcode-generator';
 import type { Stage } from '../render/stage';
 import { linkOhneFoto, teilenLink } from '../modell/link';
 import type { KuchenKonfig } from '../modell/typen';
+import { dialog } from './dialog';
 import { h, knopf } from './elemente';
-
-/** Einfacher Dialog über der Seite. */
-function dialog(titel: string, ...inhalt: Node[]): HTMLElement {
-  const schliessen = knopf('Schließen', () => huelle.remove());
-  const huelle = h('div', { class: 'dialog-huelle', role: 'dialog', 'aria-modal': 'true', 'aria-label': titel }, h('div', { class: 'dialog' }, h('h2', {}, titel), ...inhalt, h('div', { class: 'knopfreihe' }, schliessen)));
-  huelle.addEventListener('click', (e) => e.target === huelle && huelle.remove());
-  document.body.append(huelle);
-  schliessen.focus();
-  return huelle;
-}
 
 async function linkFeld(k: KuchenKonfig): Promise<HTMLElement> {
   const link = await teilenLink(k);

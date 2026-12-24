@@ -111,6 +111,28 @@ export interface AllergieOption {
   aktiv: boolean;
 }
 
+/** Welche Tage Kunden im Kalender wählen können. */
+export interface KalenderEinstellungen {
+  /** regelmäßig geschlossen: 0 = Sonntag … 6 = Samstag */
+  wochentageZu: number[];
+  /** einzelne geschlossene Tage (JJJJ-MM-TT), wenn kein Server eingerichtet ist */
+  sperrtage: string[];
+  /** ab so vielen zugesagten Bestellungen ist ein Tag ausgebucht (0 = unbegrenzt) */
+  maxProTag: number;
+  /** Mindestvorlauf für Etagentorten in Tagen */
+  vorlaufEtagen: number;
+}
+
+export interface ProbierboxEinstellungen {
+  aktiv: boolean;
+  /** Preis je Box in € inkl. MwSt. */
+  preis: number;
+  /** so viele Füllungen wählt der Kunde */
+  sorten: number;
+  /** ab diesem Tortenpreis (€) wird die Box angerechnet, 0 = nie */
+  anrechnungAb: number;
+}
+
 export interface Einstellungen {
   /** € pro Arbeitsstunde */
   stundensatz: number;
@@ -140,7 +162,16 @@ export interface Einstellungen {
   eilStufen: Array<{ tage: number; prozent: number }>;
   /** Allergie- und Ernährungswünsche, die der Kunde wählen kann */
   allergieOptionen: AllergieOption[];
-  /** Mindestvorlauf in Tagen (kürzer: Hinweis „nur nach Rücksprache“) */
+  kalender: KalenderEinstellungen;
+  probierbox: ProbierboxEinstellungen;
+  /** Anzahlung nach der Zusage in % des Preises (0 = keine) */
+  anzahlungProzent: number;
+  /** Zahlungslink, {betrag} wird ersetzt, z. B. https://paypal.me/name/{betrag}EUR ('' = ohne Link) */
+  zahlLink: string;
+  /** Texte der Rechtsseiten; Platzhalter in [eckigen Klammern] gelten als unfertig */
+  impressum: string;
+  datenschutz: string;
+  /** Mindestvorlauf in Tagen (kürzere Termine sind im Kalender gesperrt) */
   minVorlauf: number;
   /** Mindestanteil eines Druckbogens je Druck (Aufleger bzw. Seitenband), z. B. 0.5 */
   minBogen: number;

@@ -22,7 +22,7 @@ npm run dev
 
 | Adresse | Inhalt |
 | --- | --- |
-| `…/` | **Startseite**: alle 22 Vorlagen als 3D-Torte mit ruhigem Wechsel (10 s, anhaltbar), Gästeregler und Live-Preis, Animation vom Rühren bis zum Anschnitt, Übersicht aller Vorlagen, Preisbaukasten, Fragen |
+| `…/` | **Startseite**: alle Vorlagen als 3D-Torte mit ruhigem Wechsel (10 s, anhaltbar), Gästeregler und Live-Preis, Animation vom Rühren bis zum Anschnitt, Übersicht aller Vorlagen, Preisbaukasten, Fragen |
 | `…/#gestalten` | **Konfigurator** in sechs Schritten (Vorlage, Größe, Geschmack, Aussehen, Schrift, Anfrage) |
 | `…/#torte=…` | geteilte Torte im Konfigurator |
 | `…/#admin` | Verwaltung |
@@ -54,9 +54,19 @@ Unter `…/#admin` (z. B. `https://mariohermess-cloud.github.io/Leckermailchen/#
 
 Teig und Füllung wählt der Kunde je Etage im Konfigurator; unten im Bedienfeld steht der Richtpreis.
 
-Es gibt noch keinen Server: Änderungen werden im Browser gespeichert. Für alle Besucher gelten sie,
+Änderungen werden im Browser gespeichert. Für alle Besucher gelten sie,
 sobald die exportierte `kosten.json` nach `public/kosten.json` ins Repository gelegt wird.
 Code: `src/kosten/` (Modell, Beispieldaten, Rechner, Speicher), `src/ui/admin.ts`.
+
+## Termine, Anfragen und Angebot
+
+- **Kalender**: Kunden wählen nur freie Tage. Vorlauf, geschlossene Wochentage, gesperrte Tage und die Obergrenze je Tag stehen in der Verwaltung unter „Termine & Angebot“ (`src/modell/kalender.ts`).
+- **Direkt anfragen**: Mit aktuellem Server (`server/`) schicken Kunden ihre Torte ohne E-Mail-Programm ab. Voraussetzung ist eine fertige Datenschutzerklärung in der Verwaltung, denn dabei werden Kundendaten gespeichert. Ohne Server oder Text bleibt es bei E-Mail oder Kopieren.
+- **Anfragen beantworten**: Tab „Anfragen“ in der Verwaltung. Zusagen und Absagen öffnen eine fertige E-Mail, die Zusage nennt Preis, Anzahlung und Zahlungslink (`src/ui/antwort.ts`).
+- **Probierbox**: erscheint auf der Startseite, sobald Kunden direkt anfragen können oder eine Anfrage-E-Mail eingetragen ist.
+- **Schneideplan** je Torte mit gleich großen Stücken, auch als PDF (`src/modell/schneideplan.ts`).
+- **Kinderzeichnung**: Malvorlage als PDF, Foto zuschneiden, Papier wird weiß (`src/ui/zuschneiden.ts`).
+- **Echte Fotos** passender Torten im Schritt „Vorlage“. Regeln und Ablage: `src/archiv/echteFotos.ts`.
 
 ## Motivkatalog & Trends
 
