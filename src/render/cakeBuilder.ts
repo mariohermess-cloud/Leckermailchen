@@ -13,7 +13,7 @@ import { buildBorder, tupfenPlaetze } from './piping';
 import { mulberry32 } from './random';
 import { buildSprinkles } from './sprinkles';
 import { buildTierGeometry, TierSurface } from './tierSurface';
-import { buildToppers } from './toppers';
+import { buildToppers, type Umgebung } from './toppers';
 
 export interface CakeBuild {
   group: THREE.Group;
@@ -66,7 +66,9 @@ export function buildCake(cfg: KuchenKonfig, requestRebuild: () => void): CakeBu
   const unit = unitOutline(cfg.form);
 
   const bottomOutline = scaleOutline(unit, cfg.etagen[0].durchmesser / 2);
-  const board = buildBoard(finde(archiv.platten, cfg.platte.typ), bottomOutline);
+  // steht Deko vor der Torte, wird die Platte passend größer
+  const vorgelagert = Math.max(0, ...cfg.topper.filter((t) => t.anordnung === 'fuss').map((t) => finde(archiv.topper, t.typ).radius * t.groesse * 2.1 + 0.3));
+  const board = buildBoard(finde(archiv.platten, cfg.platte.typ), bottomOutline, vorgelagert);
   ziel(board.object, { abschnitt: 'platte', text: 'Tortenplatte' });
   group.add(board.object);
 
@@ -78,14 +80,16 @@ export function buildCake(cfg: KuchenKonfig, requestRebuild: () => void): CakeBu
     const rng = mulberry32(cfg.seed * 7919 + i * 104729 + 13);
     const outline = i === 0 ? bottomOutline : scaleOutline(unit, etage.durchmesser / 2);
     const ueberzug = finde(archiv.ueberzuege, etage.ueberzug);
-    const surface = new TierSurface(outline, y, etage.hoehe, ueberzug.kante);
+    const creme = ueberzug.textur !== 'glatt';
+    const hand = { staerke: ueberzug.textur === 'rustikal' ? 0.16 : creme ? 0.085 : 0.075, kante: creme ? 0.8 : 0.3, seed: cfg.seed * 13 + i };
+    const surface = new TierSurface(outline, y, etage.hoehe, ueberzug.kante, hand);
     surfaces.push(surface);
 
-    const look = coatingMaterial(ueberzug, etage.farbe);
+    const look = coatingMaterial(ueberzug, etage.farbe, etage.farbe2);
     const name = cfg.etagen.length > 1 ? `Etage ${i + 1}: ` : '';
-    group.add(ziel(new THREE.Mesh(buildTierGeometry(surface, look.uvMode, look.texSize), look.material), { abschnitt: 'ueberzug', etage: i, text: `${name}Überzug, Farbe, Teig & Füllung` }));
+    group.add(ziel(new THREE.Mesh(buildTierGeometry(surface, look.uvMode, look.texSize, ueberzug.textur === 'gekaemmt'), look.material), { abschnitt: 'ueberzug', etage: i, text: `${name}Überzug, Farbe, Teig & Füllung` }));
 
-    const lift = etage.drip.aktiv ? DRIP_THICKNESS : 0;
+    const lift = etage.drip.aktiv && etage.drip.deckel !== false ? DRIP_THICKNESS : 0;
     lifts.push(lift);
     if (etage.drip.aktiv) {
       group.add(ziel(new THREE.Mesh(buildDrip(surface, etage.drip, rng), dripMaterial(etage.drip.farbe)), { abschnitt: 'rand', etage: i, anker: 'drip', text: `${name}Drip` }));
@@ -122,10 +126,12 @@ export function buildCake(cfg: KuchenKonfig, requestRebuild: () => void): CakeBu
   if (sprinkles) group.add(ziel(sprinkles, { abschnitt: 'deko', anker: 'streusel', text: 'Streusel' }));
 
   const obereEtage = cfg.etagen[surfaces.length - 1];
-  const tupfen = tupfenPlaetze(topSurface, finde(archiv.bordueren, obereEtage.borduereOben.typ));
+  const randOben = finde(archiv.bordueren, obereEtage.borduereOben.typ);
+  const tupfen = tupfenPlaetze(topSurface, randOben);
+  const umgebung: Umgebung = { etagen: surfaces, glasur: topLift, platteY: board.topY, tupfen, randDicke: ['keine', 'band', 'welle', 'girlande'].includes(randOben.art) ? 0 : randOben.groesse * 0.3, belegt: [] };
   for (const t of cfg.topper) {
     const eintrag = finde(archiv.topper, t.typ);
-    group.add(ziel(buildToppers(t, eintrag, top.outline, topSurface.fillet, top.y, rng, tupfen), { abschnitt: 'deko', anker: t.uid, text: `Deko: ${eintrag.name}` }));
+    group.add(ziel(buildToppers(t, eintrag, umgebung, rng), { abschnitt: 'deko', anker: t.uid, text: `Deko: ${eintrag.name}` }));
   }
 
   for (const s of cfg.symbole) {

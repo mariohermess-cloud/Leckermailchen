@@ -11,7 +11,8 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: einzeldatei ? 'dist-einzeldatei' : 'dist',
       chunkSizeWarningLimit: 2500,
-      assetsInlineLimit: einzeldatei ? 100_000_000 : 4096,
+      // Bilder bleiben eigene Dateien, damit die Galerie und die Deko-Auswahl sie erst bei Bedarf laden
+      assetsInlineLimit: einzeldatei ? 100_000_000 : (pfad: string) => (pfad.endsWith('.webp') ? false : undefined),
     },
   };
 });

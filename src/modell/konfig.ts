@@ -19,7 +19,8 @@ export const GRENZEN = {
   etagenStufe: 3,
   symbolGroesse: { min: 1.5, max: 14, schritt: 0.5 },
   schriftGroesse: { min: 0.8, max: 6, schritt: 0.1 },
-  topperAnzahl: { min: 1, max: 40 },
+  topperAnzahl: { min: 1, max: 60 },
+  topperGroesse: { min: 0.5, max: 3, schritt: 0.05 },
 } as const;
 
 let zaehler = 0;
@@ -55,6 +56,7 @@ export function neueEtage(teil: Partial<EtageKonfig> = {}): EtageKonfig {
     hoehe: 10,
     ueberzug: 'buttercreme',
     farbe: '#f6f3ee',
+    farbe2: '#f2a8c0',
     teig: 'ruehrteig',
     fuellung: 'fuellungButtercreme',
     drip: keinDrip(),
@@ -109,6 +111,10 @@ export function neuerTopper(teil: Partial<TopperKonfig> = {}): TopperKonfig {
     anordnung: 'kranz',
     anzahl: 8,
     farbe: '#d8272e',
+    groesse: 1,
+    winkel: 0,
+    x: 0,
+    y: 0,
     ...teil,
   };
 }
@@ -153,6 +159,7 @@ export function bereinige(k: KuchenKonfig): KuchenKonfig {
     const max = i === 0 ? d.max : k.etagen[i - 1].durchmesser - GRENZEN.etagenStufe;
     etage.durchmesser = begrenze(etage.durchmesser, Math.min(min, max), Math.max(min, max));
     etage.hoehe = begrenze(etage.hoehe, h.min, h.max);
+    etage.farbe2 = etage.farbe2 ?? '#f2a8c0';
     etage.teig = etage.teig || 'ruehrteig';
     etage.fuellung = etage.fuellung || 'fuellungButtercreme';
     etage.drip.laenge = begrenze(etage.drip.laenge, 0, 1);
@@ -185,6 +192,10 @@ export function bereinige(k: KuchenKonfig): KuchenKonfig {
   k.aufleger.band = begrenze(k.aufleger.band, 0, 1);
   for (const t of k.topper) {
     t.anzahl = begrenze(Math.round(t.anzahl), GRENZEN.topperAnzahl.min, GRENZEN.topperAnzahl.max);
+    t.groesse = begrenze(t.groesse ?? 1, GRENZEN.topperGroesse.min, GRENZEN.topperGroesse.max);
+    t.winkel = begrenze(t.winkel ?? 0, -180, 180);
+    t.x = begrenze(t.x ?? 0, -1, 1);
+    t.y = begrenze(t.y ?? 0, -1, 1);
   }
   k.streusel.menge = begrenze(k.streusel.menge, 0, 1);
   k.bestellung = { ...keineBestellung(), ...(k.bestellung ?? {}) };

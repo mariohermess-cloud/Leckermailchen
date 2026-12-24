@@ -40,7 +40,7 @@ Alle Preise auf der Startseite rechnet derselbe Rechner wie im Konfigurator (`sr
 | `src/ui/` | Bedienfeld |
 | `analyse/kuchen.json` | Detailanalyse aller 497 Motive aus den Referenzfotos (ID, Bilddatei, Form, Überzug, Farben, Bordüren, Schilder, Zahlen, Themen …) |
 
-Vorlagen in `src/archiv/themen.ts` verweisen über `quelle` auf die Motiv-IDs der Analyse.
+Vorlagen in `src/archiv/themen.ts` und `src/archiv/themenNachFotos.ts` verweisen über `quelle` auf die Motiv-IDs der Analyse.
 
 ## Kosten & Preise (Admin)
 
@@ -150,7 +150,10 @@ Der Bereich „Kleine Schritte“ prüft, dass Mengen und Zeiten proportional mi
 
 ## Startseite pflegen
 
-- **Alle Torten:** Die Übersicht zeigt jede Vorlage aus `src/archiv/themen.ts`. Regel: Auf der Startseite steht nur, was sich im Konfigurator genau so öffnen lässt. Auch die Torte der Animation ist die Vorlage `schoko-beeren`.
+- **Alle Torten:** Die Übersicht zeigt jede Vorlage aus `src/archiv/themen.ts` und `src/archiv/themenNachFotos.ts`. Regel: Auf der Startseite steht nur, was sich im Konfigurator genau so öffnen lässt. Auch die Torte der Animation ist die Vorlage `schoko-beeren`.
+- **Licht:** `src/render/belichtung.ts` sammelt im Stillstand viele Aufnahmen mit leicht versetztem Fensterlicht. So entstehen weiche Schatten und dunkle Fugen. Beim Drehen gilt das schnelle Bild.
+- **Deko in 3D:** Rund 95 Stücke in `src/render/deko/` (Blumen, Obst, Süßes, Schmuck, Figuren). Eintrag mit Gruppe, Startmenge und Arbeitszeit in `src/archiv/dekor.ts`, Rezept in `src/kosten/standard.ts`, Vorschaubild 160 × 160 in `src/assets/deko/<id>.webp`. Die Preise der neuen Deko sind Beispielwerte. Marken und Lizenzfiguren von den Fotos werden nicht nachgebaut.
+- **Deko platzieren:** Kranz, Halbmond, Mitte, Haufen, Fläche, verstreut, Kaskade, Rand, Seite, rundherum, am Fuß und frei. Dazu Größe, Drehung und Lage. Code: `src/render/toppers.ts`.
 - **Vorlagenbilder:** `src/assets/vorlagen/<id>.webp` (420 × 420, durchsichtiger Hintergrund). Eine neue Vorlage ohne Bild erscheint nur mit Namen und Preis.
 - **Animation:** Zeitachse in `src/start/backstube.ts`, je Schritt eine Einheit (0 Rühren … 6 Anschneiden). Geräte ohne WebGL zeigen die Standbilder aus `src/assets/schritte/`.
 - **Preisaufteilung für Kunden:** `src/kosten/aufteilung.ts`. Sie zeigt nur Anteile am Endpreis, keine Einkaufspreise oder Aufschläge.

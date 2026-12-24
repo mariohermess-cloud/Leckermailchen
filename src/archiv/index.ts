@@ -5,11 +5,11 @@
 import type { ArchivEintrag } from '../modell/typen';
 import { farben } from './farben';
 import { formen } from './formen';
-import { bordueren, platten, schilder, streusel, streuselPaletten, topper, ueberzuege } from './dekor';
+import { bordueren, platten, schilder, streusel, streuselPaletten, topper, topperGruppen, ueberzuege } from './dekor';
 import { auflegerMotive } from './aufleger';
 import { symbole } from './symbole';
 import { schriften } from './schriften';
-import { themen } from './themen';
+import { themaGruppen, themen } from './themen';
 
 export const archiv = {
   farben,
@@ -19,12 +19,14 @@ export const archiv = {
   streusel,
   streuselPaletten,
   topper,
+  topperGruppen,
   platten,
   schilder,
   auflegerMotive,
   symbole,
   schriften,
   themen,
+  themaGruppen,
 } as const;
 
 export function finde<T extends ArchivEintrag>(liste: readonly T[], id: string): T {

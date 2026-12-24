@@ -196,9 +196,9 @@ export function vorschlagAnwenden(v: Vorschlag): KuchenKonfig {
     k.etagen = d.map((durchmesser, i) => ({ ...kopie(k.etagen[i] ?? vorlageEtage), durchmesser }));
   }
   k.streusel = { ...k.streusel, typ: archiv.streusel.some((s) => s.id === v.streusel) ? v.streusel : 'keine' };
-  k.topper = v.topper.filter((t) => archiv.topper.some((x) => x.id === t.typ)).slice(0, 6).map((t) => {
+  k.topper = v.topper.filter((t) => archiv.topper.some((x) => x.id === t.typ)).slice(0, 6).map((t, i) => {
     const e = finde(archiv.topper, t.typ);
-    return neuerTopper({ typ: t.typ, anzahl: t.anzahl, farbe: e.standardFarbe, anordnung: t.typ === 'kerzen' ? 'kranz' : 'verstreut' });
+    return neuerTopper({ typ: t.typ, anzahl: t.anzahl, farbe: e.standardFarbe, anordnung: e.start?.anordnung ?? 'verstreut', ...(e.start?.anordnung === 'frei' ? { x: [0, -0.5, 0.5, -0.3, 0.3, 0][i], y: -0.2 } : {}) });
   });
   k.symbole = v.symbole.filter((s) => archiv.symbole.some((x) => x.id === s.symbol)).slice(0, 8).map((s, i) =>
     neuesSymbol({ symbol: s.symbol, farbe: hex(s.farbe, '#e85b9a'), ort: s.ort, anzahl: s.ort === 'seite' ? s.anzahl : 1, groesse: s.ort === 'seite' ? 3 : 4.5, hoehe: 0.5, winkel: i * 20, x: s.ort === 'seite' ? 0 : -0.4 + i * 0.3, y: 0.2 }),

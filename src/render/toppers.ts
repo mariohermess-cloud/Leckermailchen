@@ -1,303 +1,376 @@
 import * as THREE from 'three';
 import { istMetallic } from '../archiv/farben';
-import type { TopperAnordnung, TopperEintrag, TopperKonfig } from '../modell/typen';
-import { decoMaterial } from './materials';
+import type { TopperEintrag, TopperKonfig } from '../modell/typen';
+import * as blumen from './deko/blumen';
+import * as figuren from './deko/figuren';
+import * as obst from './deko/obst';
+import * as schmuck from './deko/schmuck';
+import * as suesses from './deko/suesses';
+import { mische, type Builder } from './deko/werkzeug';
 import { arcAtAngle, emptySample, insetOutline, pointInOutline, sampleOutline, type Outline } from './outline';
-import { makeDollop } from './piping';
 import type { Rng } from './random';
-import { erdbeere, erdbeerHaelfte, heidelbeere, himbeere } from './fruechte';
+import { emptySurfacePoint, type TierSurface } from './tierSurface';
+import { erdbeere, erdbeereGruen, erdbeerHaelfte, heidelbeere, himbeere } from './fruechte';
 
-/** One decoration piece standing on y = 0. */
-type Builder = (farbe: string, rng: Rng) => THREE.Object3D;
-
-function lathe(points: Array<[number, number]>, segments = 28): THREE.LatheGeometry {
-  return new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments);
-}
-
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh {
-  return new THREE.Mesh(geometry, material);
-}
-
-const strawberry: Builder = (_farbe, rng) => erdbeere(rng);
-const strawberryHalf: Builder = (_farbe, rng) => erdbeerHaelfte(rng);
-const raspberry: Builder = (_farbe, rng) => himbeere(rng);
-const blueberry: Builder = (_farbe, rng) => heidelbeere(rng);
-
-const berryMix: Builder = (farbe, rng) => {
+const berryMix: Builder = (_farbe, rng) => {
   const r = rng();
-  if (r < 0.28) return strawberry(farbe, rng);
-  if (r < 0.62) return raspberry(farbe, rng);
-  return blueberry(farbe, rng);
+  if (r < 0.28) return erdbeere(rng);
+  if (r < 0.62) return himbeere(rng);
+  return heidelbeere(rng);
 };
-
-let dollopGeometry: THREE.BufferGeometry | null = null;
-const dollop: Builder = (farbe, rng) => {
-  dollopGeometry ??= makeDollop(1.15, 1.7, 8, 1.1, 18);
-  const m = mesh(dollopGeometry, decoMaterial(farbe, { roughness: 0.5, sheen: 0.2 }));
-  m.rotation.y = rng() * Math.PI * 2;
-  return m;
-};
-
-const macaron: Builder = (farbe, rng) => {
-  const g = new THREE.Group();
-  const shellMaterial = decoMaterial(farbe, { roughness: 0.62, sheen: 0.3 });
-  const dome = new THREE.SphereGeometry(1.5, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2);
-  dome.scale(1, 0.42, 1);
-  const top = mesh(dome, shellMaterial);
-  top.position.y = 0.95;
-  const bottom = mesh(dome, shellMaterial);
-  bottom.rotation.x = Math.PI;
-  bottom.position.y = 0.63;
-  const feet = mesh(new THREE.TorusGeometry(1.42, 0.13, 8, 36), shellMaterial);
-  feet.rotation.x = Math.PI / 2;
-  feet.position.y = 0.93;
-  const feet2 = feet.clone();
-  feet2.position.y = 0.65;
-  const filling = mesh(
-    new THREE.CylinderGeometry(1.36, 1.36, 0.3, 32),
-    decoMaterial('#' + new THREE.Color(farbe).lerp(new THREE.Color('#ffffff'), 0.55).getHexString(), { roughness: 0.5 }),
-  );
-  filling.position.y = 0.79;
-  g.add(top, bottom, feet, feet2, filling);
-  g.rotation.set((rng() - 0.5) * 0.3, rng() * 6.28, (rng() - 0.5) * 0.3);
-  return g;
-};
-
-const ball: Builder = (farbe, rng) => {
-  const r = 0.45 + rng() * 0.45;
-  const material = istMetallic(farbe) ? decoMaterial(farbe) : decoMaterial(farbe, { roughness: 0.3, clearcoat: 0.6 });
-  const m = mesh(new THREE.SphereGeometry(r, 24, 18), material);
-  m.position.y = r * 0.94;
-  return m;
-};
-
-let petalGeometry: THREE.BufferGeometry | null = null;
-const blossom: Builder = (farbe, rng) => {
-  petalGeometry ??= new THREE.SphereGeometry(1, 16, 12);
-  const g = new THREE.Group();
-  const material = decoMaterial(farbe, { roughness: 0.6, sheen: 0.4 });
-  for (let i = 0; i < 5; i++) {
-    const petal = mesh(petalGeometry, material);
-    petal.scale.set(0.5, 0.11, 0.72);
-    const holder = new THREE.Group();
-    petal.position.set(0, 0.25, 0.72);
-    petal.rotation.x = -0.35;
-    holder.add(petal);
-    holder.rotation.y = (i / 5) * Math.PI * 2;
-    g.add(holder);
-  }
-  const center = mesh(new THREE.SphereGeometry(0.26, 14, 10), decoMaterial('#c9a23a'));
-  center.position.y = 0.3;
-  g.add(center);
-  g.rotation.y = rng() * 6.28;
-  const k = 0.85 + rng() * 0.3;
-  g.scale.setScalar(k);
-  return g;
-};
-
-let rosenblatt: THREE.BufferGeometry | null = null;
-let laubblatt: THREE.BufferGeometry | null = null;
-/** Gefüllte Rose aus gewölbten Blütenblättern, dazu zwei grüne Blätter. */
-const rose: Builder = (farbe, rng) => {
-  if (!rosenblatt) {
-    rosenblatt = new THREE.PlaneGeometry(1, 1, 10, 8);
-    const p = rosenblatt.getAttribute('position');
-    for (let i = 0; i < p.count; i++) {
-      const u = p.getX(i) * 2;
-      const v = p.getY(i) + 0.5;
-      const breit = Math.sin(Math.min(1, v * 0.62 + 0.3) * Math.PI) * 0.62 + 0.18;
-      const a = u * breit * 1.15;
-      // Schale um die Mitte, obere Kante nach außen gerollt
-      const rolle = Math.max(0, v - 0.7) ** 2 * 2.6;
-      p.setXYZ(i, Math.sin(a), v * (1 - 0.13 * u * u) - rolle * 0.35, Math.cos(a) - 1 + v * v * 0.18 + rolle);
+/** Mischungen, wie sie auf den Fotos zusammen liegen: Stücke werden nach Gewicht ausgelost */
+const mischung = (teile: Array<[number, Builder, (string | null)?, number?]>): Builder => {
+  const summe = teile.reduce((t, [g]) => t + g, 0);
+  return (farbe, rng) => {
+    let r = rng() * summe;
+    for (const [g, bau, eigen, groesse] of teile) {
+      r -= g;
+      if (r > 0) continue;
+      const o = bau(eigen ?? farbe, rng);
+      if (groesse) o.scale.multiplyScalar(groesse);
+      return o;
     }
-    rosenblatt.computeVertexNormals();
-    rosenblatt.userData.shared = true;
-    const s = new THREE.Shape();
-    s.moveTo(0, 0);
-    s.quadraticCurveTo(0.62, 0.7, 0, 1.9);
-    s.quadraticCurveTo(-0.62, 0.7, 0, 0);
-    laubblatt = new THREE.ShapeGeometry(s, 10);
-    const q = laubblatt.getAttribute('position');
-    for (let i = 0; i < q.count; i++) q.setZ(i, 0.35 * Math.abs(q.getX(i)) - 0.12 * q.getY(i) ** 2);
-    laubblatt.computeVertexNormals();
-    laubblatt.userData.shared = true;
-  }
-  const g = new THREE.Group();
-  const material = decoMaterial(farbe, { roughness: 0.62, sheen: 0.5 });
-  material.side = THREE.DoubleSide;
-  const kranz = [
-    { n: 3, r: 0.1, h: 1.2, b: 0.42, k: -0.12, y: 0.42 },
-    { n: 4, r: 0.3, h: 1.22, b: 0.62, k: 0.08, y: 0.3 },
-    { n: 5, r: 0.55, h: 1.2, b: 0.82, k: 0.34, y: 0.16 },
-    { n: 6, r: 0.8, h: 1.16, b: 1.0, k: 0.72, y: 0.04 },
-  ];
-  kranz.forEach((w, j) => {
-    for (let i = 0; i < w.n; i++) {
-      const halter = new THREE.Group();
-      const b = mesh(rosenblatt!, material);
-      b.scale.set(w.b, w.h * (0.94 + rng() * 0.12), w.b);
-      b.position.set(0, w.y, w.r);
-      b.rotation.x = w.k + (rng() - 0.5) * 0.12;
-      halter.rotation.y = ((i + j * 0.5) / w.n) * Math.PI * 2 + (rng() - 0.5) * 0.2;
-      halter.add(b);
-      g.add(halter);
-    }
-  });
-  const kern = mesh(new THREE.SphereGeometry(0.34, 14, 10), material);
-  kern.position.y = 0.95;
-  kern.scale.y = 1.5;
-  g.add(kern);
-  const gruen = new THREE.MeshPhysicalMaterial({ color: '#3f7a43', roughness: 0.5, side: THREE.DoubleSide, clearcoat: 0.2 });
-  for (let i = 0; i < 2; i++) {
-    const halter = new THREE.Group();
-    const l = mesh(laubblatt!, gruen);
-    l.position.set(0, 0.25, 0.9);
-    l.rotation.x = 1.25;
-    halter.rotation.y = rng() * 6.28;
-    halter.add(l);
-    g.add(halter);
-  }
-  g.rotation.set((rng() - 0.5) * 0.5, rng() * 6.28, (rng() - 0.5) * 0.5);
-  g.scale.setScalar(1.6);
-  return g;
+    return teile[0][1](farbe, rng);
+  };
 };
+/** Gold aus Lebensmittelfarbe statt Metall: gleiche Farbe, aber matt */
+const matt = (bau: Builder): Builder => (farbe, rng) => bau(istMetallic(farbe) ? mische(farbe, '#f0b840', 0.45) : farbe, rng);
+const ton = (nach: string, t: number, bau: Builder): Builder => (farbe, rng) => bau(istMetallic(farbe) ? farbe : mische(farbe, nach, t), rng);
 
-const candle: Builder = (farbe, rng) => {
-  const g = new THREE.Group();
-  const h = 6.2 + rng() * 0.6;
-  const wax = mesh(new THREE.CylinderGeometry(0.26, 0.26, h, 16), decoMaterial(farbe, { roughness: 0.45, clearcoat: 0.2 }));
-  wax.position.y = h / 2;
-  const wick = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 6), new THREE.MeshStandardMaterial({ color: '#2a2320', roughness: 0.9 }));
-  wick.position.y = h + 0.2;
-  const flame = mesh(
-    lathe([[0.001, 0], [0.16, 0.12], [0.2, 0.35], [0.12, 0.7], [0.001, 1.0]], 14),
-    new THREE.MeshBasicMaterial({ color: '#ffc24d', toneMapped: false }),
-  );
-  flame.position.y = h + 0.4;
-  flame.userData.noShadow = true;
-  const core = mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff6d6', toneMapped: false }));
-  core.position.y = h + 0.62;
-  core.scale.y = 1.8;
-  core.userData.noShadow = true;
-  g.add(wax, wick, flame, core);
-  g.rotation.set((rng() - 0.5) * 0.06, 0, (rng() - 0.5) * 0.06);
-  return g;
-};
-
-const builders: Record<string, Builder> = {
-  erdbeere: strawberry,
-  erdbeerhaelfte: strawberryHalf,
-  himbeere: raspberry,
-  heidelbeere: blueberry,
+export const builders: Record<string, Builder> = {
+  erdbeere: (_f, rng) => erdbeere(rng),
+  erdbeerhaelfte: (_f, rng) => erdbeerHaelfte(rng),
+  himbeere: (_f, rng) => himbeere(rng),
+  heidelbeere: (_f, rng) => heidelbeere(rng),
   beerenmix: berryMix,
-  tupfen: dollop,
-  macaron,
-  kugel: ball,
-  bluete: blossom,
-  rose,
-  kerze: candle,
+  erdbeereGruen: (_f, rng) => erdbeereGruen(rng),
+  waldbeeren: mischung([[5, (_f, r) => erdbeereGruen(r)], [4, (_f, r) => himbeere(r)], [4, (_f, r) => heidelbeere(r)], [5, obst.brombeere, '#2a1838', 0.9]]),
+  obstmix: mischung([[4, (_f, r) => erdbeereGruen(r)], [3, (_f, r) => himbeere(r)], [3, (_f, r) => heidelbeere(r)], [2, obst.kiwi, '#7fb52e'], [2, obst.physalis, '#f09a1c'], [2, obst.zitrus, '#f0902a', 0.85], [1.5, obst.sternfrucht, '#e8c93a', 0.9]]),
+  ...obst,
+  ...blumen,
+  bluete: blumen.zuckerbluete,
+  blumenmix: mischung([[4, blumen.rose, null, 1.25], [2, blumen.pfingstrose, null, 0.95], [3, ton('#ffffff', 0.7, blumen.rosenknospe)], [2.5, blumen.laub, '#3f7a43'], [2, blumen.schleierkraut, '#ffffff', 0.8]]),
+  tupfen: suesses.cremetupfen,
+  macaron: suesses.macaron,
+  donut: suesses.donut,
+  donutStehend: suesses.donutStehend,
+  eiswaffel: suesses.eiswaffel,
+  cupcake: suesses.cupcake,
+  praline: suesses.praline,
+  roellchen: suesses.roellchen,
+  schokostueck: suesses.schokostueck,
+  riegel: suesses.riegel,
+  marshmallow: suesses.marshmallow,
+  doppelkeks: suesses.doppelkeks,
+  lutscher: suesses.lutscher,
+  zuckerstange: suesses.zuckerstange,
+  waffelrolle: suesses.waffelrolle,
+  popcorn: suesses.popcorn,
+  candymix: mischung([[3, suesses.donutStehend, null, 0.85], [2, suesses.lutscher], [3, suesses.marshmallow, '#f8eef0'], [2, suesses.macaron], [2, suesses.riegel, '#5a3220'], [2, suesses.schokostueck, '#5a3220'], [3, ton('#ffffff', 0.5, schmuck.kugeln)], [1.5, schmuck.herzstecker]]),
+  goldmix: mischung([[4, matt(suesses.roellchen)], [3, suesses.praline, null, 0.95], [2.5, matt(suesses.macaron), null, 0.9], [4, schmuck.kugeln], [2, matt(suesses.cremetupfen)]]),
+  schokomix: mischung([[3, suesses.schokostueck], [3, suesses.riegel], [3, suesses.roellchen], [2, suesses.doppelkeks, '#2f1c14'], [2, suesses.praline, '#c9a23a'], [2, suesses.cremetupfen, '#6b4129']]),
+  kugel: schmuck.kugeln,
+  ...schmuck,
+  ...figuren,
 };
 
-interface Spot {
-  x: number;
-  z: number;
-  scale: number;
+/** ein Platz für ein Stück: Ort, Ausrichtung (lokales +y zeigt von der Torte weg) und Größe */
+interface Platz {
+  p: THREE.Vector3;
+  q: THREE.Quaternion;
+  s: number;
 }
 
-/** Where the pieces go on the top surface. */
-function arrange(anordnung: TopperAnordnung, count: number, radius: number, top: Outline, fillet: number, rng: Rng): Spot[] {
-  const spots: Spot[] = [];
-  const s = emptySample();
-  const edge = insetOutline(top, fillet + radius * 1.05);
+/** alles, was die Anordnung über die Torte wissen muss */
+export interface Umgebung {
+  /** Etagen von unten nach oben */
+  etagen: TierSurface[];
+  /** Dicke der Glasur auf der obersten Etage */
+  glasur: number;
+  /** Höhe der Tortenplatte */
+  platteY: number;
+  tupfen?: { hoehe: number; plaetze: Array<{ x: number; z: number }> } | null;
+  /** so weit steht der gespritzte Rand oben über */
+  randDicke?: number;
+  /** schon vergebene Plätze: spätere Deko sucht sich die Lücken */
+  belegt?: Array<{ p: THREE.Vector3; r: number }>;
+}
 
-  switch (anordnung) {
+const OBEN = new THREE.Vector3(0, 1, 0);
+const aufrecht = () => new THREE.Quaternion();
+/** Halbmond und Kaskade sitzen ohne Drehung hinten links bzw. vorn links */
+const MITTE_HALBMOND = -125;
+const MITTE_KASKADE = -38;
+const MITTE_FUSS = -45;
+
+function plaetze(cfg: TopperKonfig, eintrag: TopperEintrag, u: Umgebung, rng: Rng): Platz[] {
+  const oberste = u.etagen[u.etagen.length - 1];
+  const top = oberste.outline;
+  const y = oberste.topY + u.glasur;
+  const radius = eintrag.radius * cfg.groesse;
+  const count = cfg.anzahl;
+  const winkel = cfg.winkel;
+  const liste: Platz[] = [];
+  const belegt = (u.belegt ??= []);
+  const s = emptySample();
+  const edge = insetOutline(top, Math.min(oberste.fillet + radius * 1.05, top.radius * 0.8));
+  const lege = (p: THREE.Vector3, q = aufrecht(), groesse = 1, r = radius) => {
+    liste.push({ p, q, s: groesse });
+    belegt.push({ p, r: r * groesse });
+  };
+  /** freier Raum an einer Stelle: negativ = überlappt */
+  const luft = (p: THREE.Vector3, r: number) => {
+    let d = 99;
+    for (const b of belegt) d = Math.min(d, p.distanceTo(b.p) - (b.r + r) * 0.82);
+    return d;
+  };
+  /** probiert mehrere Stellen aus und nimmt die mit dem meisten Platz */
+  const beste = <T extends { p: THREE.Vector3 }>(versuche: number, r: number, stelle: (k: number) => T | null): T | null => {
+    let wahl: T | null = null;
+    let max = -Infinity;
+    for (let k = 0; k < versuche; k++) {
+      const v = stelle(k);
+      if (!v) continue;
+      const d = luft(v.p, r);
+      if (d > max) {
+        max = d;
+        wahl = v;
+      }
+      if (max > r * 1.5) break;
+    }
+    return wahl;
+  };
+  const aufDeckel = (rand: Outline) => {
+    for (let k = 0; k < 12; k++) {
+      const x = rand.minX + rng() * (rand.maxX - rand.minX);
+      const z = rand.minZ + rng() * (rand.maxZ - rand.minZ);
+      if (pointInOutline(rand, x, z)) return { p: new THREE.Vector3(x, y, z) };
+    }
+    return null;
+  };
+
+  if (cfg.anordnung === 'tupfen' && u.tupfen) {
+    // gleichmäßig auf die Tupfen am Rand verteilt, höchstens ein Stück je Tupfen
+    const n = Math.min(count, u.tupfen.plaetze.length);
+    for (let i = 0; i < n; i++) {
+      const p = u.tupfen.plaetze[Math.floor((i * u.tupfen.plaetze.length) / n)];
+      lege(new THREE.Vector3(p.x, y + u.tupfen.hoehe, p.z), aufrecht(), 0.92);
+    }
+    return liste;
+  }
+
+  switch (cfg.anordnung) {
     // ohne Tupfen am Rand liegen die Stücke als Kranz
     case 'tupfen':
-    case 'kranz': {
+    case 'kranz':
       for (let i = 0; i < count; i++) {
-        sampleOutline(edge, (i / count) * edge.length, s);
-        spots.push({ x: s.x, z: s.z, scale: 1 });
+        sampleOutline(edge, arcAtAngle(edge, winkel) + (i / count) * edge.length, s);
+        lege(new THREE.Vector3(s.x, y, s.z));
       }
       break;
-    }
     case 'halbmond': {
-      // a crescent hugging the back-left edge, densest and largest in its middle
-      const centre = arcAtAngle(edge, -125);
-      const span = edge.length * 0.42;
+      // a crescent hugging the edge, densest and largest in its middle
+      const centre = arcAtAngle(edge, MITTE_HALBMOND + winkel);
+      const span = Math.min(edge.length * 0.62, Math.max(edge.length * 0.42, (count * radius * 1.7) / 3));
       const rows = count > 12 ? 3 : count > 5 ? 2 : 1;
       for (let i = 0; i < count; i++) {
         const row = i % rows;
         const perRow = Math.ceil(count / rows);
         const t = perRow > 1 ? Math.floor(i / rows) / (perRow - 1) - 0.5 : 0;
         const fade = 1 - Math.abs(t) * 1.1;
-        const inner = insetAmount(row, radius) * (0.6 + 0.4 * Math.max(0.2, fade));
-        sampleOutline(edge, centre + t * span * (1 - row * 0.18) + (rng() - 0.5) * radius * 0.5, s);
-        spots.push({
-          x: s.x - s.nx * inner + (rng() - 0.5) * radius * 0.3,
-          z: s.z - s.nz * inner + (rng() - 0.5) * radius * 0.3,
-          scale: 0.72 + 0.4 * Math.max(0, fade) + (rng() - 0.5) * 0.12,
+        const inner = row * radius * 1.75 * (0.6 + 0.4 * Math.max(0.2, fade));
+        const groesse = 0.76 + 0.34 * Math.max(0, fade) + (rng() - 0.5) * 0.12;
+        const wahl = beste(7, radius * groesse, (k) => {
+          const weit = 0.35 + k * 0.22;
+          sampleOutline(edge, centre + t * span * (1 - row * 0.18) + (rng() - 0.5) * radius * weit * 1.6, s);
+          const x = s.x - s.nx * inner + (rng() - 0.5) * radius * weit;
+          const z = s.z - s.nz * inner + (rng() - 0.5) * radius * weit;
+          return pointInOutline(top, x, z) ? { p: new THREE.Vector3(x, y, z) } : null;
         });
+        if (wahl) lege(wahl.p, aufrecht(), groesse);
       }
       break;
     }
     case 'mitte': {
       // sunflower packing around the centre
-      const spacing = radius * 1.25;
       for (let i = 0; i < count; i++) {
-        const r = spacing * Math.sqrt(i) * 1.02;
-        const a = i * 2.39996 + 0.6;
-        spots.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, scale: 1 - Math.min(0.2, i * 0.008) });
+        const r = radius * 1.28 * Math.sqrt(i);
+        const a = i * 2.39996 + 0.6 + (winkel * Math.PI) / 180;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        if (pointInOutline(top, x, z)) lege(new THREE.Vector3(x, y, z), aufrecht(), 1 - Math.min(0.2, i * 0.008));
       }
       break;
     }
+    case 'haufen': {
+      // zwei Lagen: unten dicht an dicht, darüber in den Lücken aufgetürmt
+      const untere = Math.ceil(count * 0.66);
+      const innen = insetOutline(top, radius * 0.7);
+      for (let i = 0; i < count; i++) {
+        const zweite = i >= untere;
+        const k = zweite ? i - untere : i;
+        const r = radius * (zweite ? 1.12 : 1.16) * Math.sqrt(k + (zweite ? 0.15 : 0));
+        const a = k * 2.39996 + (zweite ? 1.7 : 0.6);
+        const p = new THREE.Vector3(Math.cos(a) * r, y + (zweite ? radius * 0.95 : 0), Math.sin(a) * r);
+        if (!pointInOutline(innen, p.x, p.z)) continue;
+        // außen nach außen geneigt, wie angelehnt
+        const neig = zweite ? 0.5 : 0.42 * Math.min(1, r / (radius * 4));
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)), -neig * (0.6 + rng() * 0.8));
+        lege(p, q, 0.92 + rng() * 0.16);
+      }
+      break;
+    }
+    case 'flaeche':
     case 'verstreut': {
-      let tries = 0;
-      const minDist = radius * 2.1;
-      while (spots.length < count && tries < count * 60) {
-        tries++;
-        const x = edge.minX + rng() * (edge.maxX - edge.minX);
-        const z = edge.minZ + rng() * (edge.maxZ - edge.minZ);
-        if (!pointInOutline(edge, x, z)) continue;
-        if (spots.some((p) => Math.hypot(p.x - x, p.z - z) < minDist)) continue;
-        spots.push({ x, z, scale: 0.85 + rng() * 0.3 });
+      const dicht = cfg.anordnung === 'flaeche';
+      for (let i = 0; i < count; i++) {
+        const wahl = beste(dicht ? 60 : 24, radius, () => aufDeckel(edge));
+        if (!wahl || (!dicht && luft(wahl.p, radius) < -radius * 0.9)) continue;
+        lege(wahl.p, aufrecht(), 0.87 + rng() * 0.26);
+      }
+      break;
+    }
+    case 'kaskade': {
+      // Weg: ein Stück auf der Oberseite, dann über jede Kante, Wand und Stufe hinab
+      type Strecke = { lang: number; ort: (d: number, quer: number) => { p: THREE.Vector3; n: THREE.Vector3 } };
+      const weg: Strecke[] = [];
+      const pt = emptySurfacePoint();
+      const richtung = (i: number) => MITTE_KASKADE + winkel + (u.etagen.length - 1 - i) * 34;
+      const punktOben = (e: TierSurface, hoehe: number, grad: number, von: number, bis: number): Strecke => ({
+        lang: Math.abs(bis - von),
+        ort: (d, quer) => {
+          sampleOutline(e.outline, arcAtAngle(e.outline, grad) + quer, s);
+          const ein = von + (bis > von ? d : -d);
+          return { p: new THREE.Vector3(s.x - s.nx * ein, hoehe, s.z - s.nz * ein), n: new THREE.Vector3(s.nx * 0.25, 1, s.nz * 0.25).normalize() };
+        },
+      });
+      for (let i = u.etagen.length - 1; i >= 0; i--) {
+        const e = u.etagen[i];
+        const grad = richtung(i);
+        const stufe = i === u.etagen.length - 1 ? e.outline.radius * 0.62 : Math.max(radius, e.outline.radius - u.etagen[i + 1].outline.radius);
+        weg.push(punktOben(e, e.topY + (i === u.etagen.length - 1 ? u.glasur : 0), grad, stufe, radius * 0.45));
+        const wand = i === 0 ? e.sideHeight * 0.9 : e.sideHeight;
+        weg.push({
+          lang: wand,
+          ort: (d, quer) => {
+            e.at(arcAtAngle(e.outline, grad) + quer, e.sideHeight - d, radius * 0.08, pt);
+            return { p: new THREE.Vector3(pt.x, pt.y, pt.z), n: new THREE.Vector3(pt.nx, 0.55, pt.nz).normalize() };
+          },
+        });
+      }
+      const gesamt = weg.reduce((t, w) => t + w.lang, 0);
+      const laenge = Math.min(gesamt, 4 + count * radius * 1.15);
+      for (let i = 0; i < count; i++) {
+        const t = Math.pow((i + 0.4) / count, u.etagen.length > 1 ? 1 : 1.25);
+        const groesse = (1.12 - 0.42 * t) * (0.9 + rng() * 0.2);
+        const breit = radius * (2.3 - 1.7 * t) * Math.min(1.5, 0.6 + count * 0.035);
+        const wahl = beste(14, radius * groesse, () => {
+          let d = Math.min(gesamt, Math.max(0, (t + (rng() - 0.5) * 0.16) * laenge));
+          for (const w of weg) {
+            if (d <= w.lang || w === weg[weg.length - 1]) return w.ort(Math.min(d, w.lang), (rng() - 0.5) * 2 * breit);
+            d -= w.lang;
+          }
+          return null;
+        });
+        if (!wahl) continue;
+        lege(wahl.p, new THREE.Quaternion().setFromUnitVectors(OBEN, wahl.n), groesse);
+      }
+      break;
+    }
+    case 'rand': {
+      const pt = emptySurfacePoint();
+      const L = top.length;
+      for (let i = 0; i < count; i++) {
+        oberste.at(arcAtAngle(top, winkel) + (i / count) * L, oberste.sideHeight + oberste.filletArc * 0.5, 0.05 + (u.randDicke ?? 0), pt);
+        const q = new THREE.Quaternion().setFromAxisAngle(OBEN, Math.atan2(pt.nx, pt.nz));
+        lege(new THREE.Vector3(pt.x, pt.y + u.glasur * 0.5, pt.z), q);
+      }
+      break;
+    }
+    case 'mantel': {
+      const e = u.etagen[0];
+      const L = e.outline.length;
+      for (let i = 0; i < count; i++) {
+        sampleOutline(e.outline, (i / count) * L, s);
+        const q = new THREE.Quaternion().setFromAxisAngle(OBEN, Math.atan2(s.nx, s.nz));
+        lege(new THREE.Vector3(s.x + s.nx * radius * 0.8, e.y0, s.z + s.nz * radius * 0.8), q);
+      }
+      break;
+    }
+    case 'seite': {
+      const pt = emptySurfacePoint();
+      const flaechen = u.etagen.map((e) => e.outline.length * e.sideHeight);
+      const summe = flaechen.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < count; i++) {
+        const wahl = beste(26, radius, () => {
+          let r = rng() * summe;
+          const k = Math.max(0, flaechen.findIndex((f) => (r -= f) <= 0));
+          const e = u.etagen[k];
+          const frei = Math.min(radius * 0.7, e.sideHeight * 0.4);
+          e.at(rng() * e.outline.length, frei + rng() * (e.sideHeight - 2 * frei), 0, pt);
+          return { p: new THREE.Vector3(pt.x, pt.y, pt.z), n: new THREE.Vector3(pt.nx, pt.ny, pt.nz) };
+        });
+        if (!wahl) continue;
+        // Herzen, Sterne, Figuren stehen aufrecht an der Wand, Blüten und Perlen schauen nach außen
+        const q = eintrag.figur
+          ? new THREE.Quaternion().setFromAxisAngle(OBEN, Math.atan2(wahl.n.x, wahl.n.z))
+          : new THREE.Quaternion().setFromUnitVectors(OBEN, wahl.n);
+        lege(wahl.p, q, 0.8 + rng() * 0.35);
+      }
+      break;
+    }
+    case 'fuss': {
+      const o = u.etagen[0].outline;
+      const mitte = arcAtAngle(o, MITTE_FUSS + winkel);
+      for (let i = 0; i < count; i++) {
+        sampleOutline(o, mitte + (i - (count - 1) / 2) * radius * 1.95, s);
+        const weit = radius * (0.98 + 0.1 * rng());
+        const q = new THREE.Quaternion().setFromAxisAngle(OBEN, Math.atan2(s.nx, s.nz));
+        lege(new THREE.Vector3(s.x + s.nx * weit, u.platteY, s.z + s.nz * weit), q, 0.95 + rng() * 0.1);
+      }
+      break;
+    }
+    case 'frei': {
+      const halbX = (edge.maxX - edge.minX) / 2;
+      const halbZ = (edge.maxZ - edge.minZ) / 2;
+      const q = new THREE.Quaternion().setFromAxisAngle(OBEN, (winkel * Math.PI) / 180);
+      for (let i = 0; i < count; i++) {
+        const r = radius * 1.6 * Math.sqrt(i);
+        const a = i * 2.39996;
+        const p = new THREE.Vector3((edge.minX + edge.maxX) / 2 + cfg.x * halbX + Math.cos(a) * r, y, (edge.minZ + edge.maxZ) / 2 + cfg.y * halbZ + Math.sin(a) * r);
+        if (pointInOutline(top, p.x, p.z)) lege(p, q.clone());
       }
       break;
     }
   }
-  // never let anything hang over the edge
-  return spots.filter((p) => pointInOutline(top, p.x, p.z));
+  return liste;
 }
 
-function insetAmount(row: number, radius: number): number {
-  return row * radius * 1.75;
-}
-
-/** Builds one group of toppers on the top surface (height `y`). */
-export function buildToppers(cfg: TopperKonfig, eintrag: TopperEintrag, top: Outline, fillet: number, y: number, rng: Rng, tupfen: { hoehe: number; plaetze: Array<{ x: number; z: number }> } | null = null): THREE.Group {
+/** Builds one group of decorations and places it on the cake. */
+export function buildToppers(cfg: TopperKonfig, eintrag: TopperEintrag, umgebung: Umgebung, rng: Rng): THREE.Group {
   const group = new THREE.Group();
   const builder = builders[eintrag.bau];
   if (!builder) return group;
   const farbe = eintrag.faerbbar ? cfg.farbe : eintrag.standardFarbe;
-  if (cfg.anordnung === 'tupfen' && tupfen) {
-    // gleichmäßig auf die Tupfen am Rand verteilt, höchstens ein Stück je Tupfen
-    const n = Math.min(cfg.anzahl, tupfen.plaetze.length);
-    for (let i = 0; i < n; i++) {
-      const p = tupfen.plaetze[Math.floor((i * tupfen.plaetze.length) / n)];
-      const holder = new THREE.Group();
-      holder.add(builder(farbe, rng));
-      holder.position.set(p.x, y + tupfen.hoehe, p.z);
-      holder.scale.setScalar(0.92);
-      group.add(holder);
-    }
-    return group;
-  }
-  for (const spot of arrange(cfg.anordnung, cfg.anzahl, eintrag.radius, top, fillet, rng)) {
-    const piece = builder(farbe, rng);
+  const anDerWand = eintrag.figur && cfg.anordnung === 'seite';
+  const gerichtet = eintrag.figur || cfg.anordnung === 'rand' || cfg.anordnung === 'frei';
+  for (const platz of plaetze(cfg, eintrag, umgebung, rng)) {
     const holder = new THREE.Group();
-    holder.add(piece);
-    holder.position.set(spot.x, y, spot.z);
-    holder.scale.setScalar(spot.scale);
+    const piece = builder(farbe, rng);
+    // Figuren schauen nach vorn, alles andere liegt zufällig gedreht
+    const dreh = new THREE.Group();
+    if (anDerWand) {
+      // Rückseite an die Wand gerückt, in der Höhe mittig
+      const b = new THREE.Box3().setFromObject(piece);
+      piece.position.y -= (b.min.y + b.max.y) / 2;
+      piece.position.z -= b.min.z + (b.max.z - b.min.z) * 0.25;
+    } else if (!gerichtet) dreh.rotation.y = rng() * Math.PI * 2;
+    else if (cfg.anzahl > 1 && cfg.anordnung !== 'rand') dreh.rotation.y = 0.25 + (rng() - 0.5) * 1.1;
+    dreh.add(piece);
+    holder.add(dreh);
+    holder.position.copy(platz.p);
+    holder.quaternion.copy(platz.q);
+    holder.scale.setScalar(platz.s * cfg.groesse);
     group.add(holder);
   }
   return group;

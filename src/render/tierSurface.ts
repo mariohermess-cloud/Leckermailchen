@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mulberry32 } from './random';
 import { emptySample, sampleOutline, type Outline } from './outline';
 
 export interface SurfacePoint {
@@ -11,6 +12,14 @@ export interface SurfacePoint {
   /** horizontal unit tangent along the wall */
   tx: number;
   tz: number;
+}
+
+/** Leichte Unregelmäßigkeit wie von Hand gestrichen: Wand und Deckel weichen um höchstens `staerke` cm ab. */
+export interface Handarbeit {
+  staerke: number;
+  /** wellige, scharfe Oberkante (Creme) statt gleichmäßiger Rundung (Fondant) */
+  kante: number;
+  seed: number;
 }
 
 export function emptySurfacePoint(): SurfacePoint {
@@ -31,18 +40,47 @@ export class TierSurface {
   readonly profileLength: number;
   readonly topY: number;
   private readonly tmp = emptySample();
+  private readonly wellen: Array<{ u: number; v: number; ph: number; a: number }> = [];
 
   constructor(
     readonly outline: Outline,
     readonly y0: number,
     readonly height: number,
     fillet: number,
+    private readonly hand: Handarbeit | null = null,
   ) {
     this.fillet = Math.max(0.02, Math.min(fillet, height * 0.4, outline.radius * 0.25));
     this.sideHeight = height - this.fillet;
     this.filletArc = (this.fillet * Math.PI) / 2;
     this.profileLength = this.sideHeight + this.filletArc;
     this.topY = y0 + height;
+    if (hand) {
+      const rng = mulberry32(hand.seed * 131 + 7);
+      for (const [wellenlaenge, a] of [[17, 0.45], [9, 0.3], [5, 0.17], [2.6, 0.08]]) {
+        const runden = Math.max(1, Math.round(outline.length / wellenlaenge));
+        this.wellen.push({ u: (runden * Math.PI * 2) / outline.length, v: (0.6 + rng() * 0.9) / wellenlaenge * 3, ph: rng() * 6.28, a });
+      }
+    }
+  }
+
+  get istHandarbeit(): boolean {
+    return this.hand !== null;
+  }
+
+  /** Abweichung der Wand nach außen an der Stelle (s, p) */
+  private abweichung(s: number, p: number): number {
+    if (!this.hand) return 0;
+    let d = 0;
+    for (const w of this.wellen) d += w.a * Math.sin(s * w.u + p * w.v + w.ph);
+    return d * this.hand.staerke;
+  }
+
+  /** Höhenversatz des Deckels, nach außen hin auslaufend in die Kante */
+  deckel(x: number, z: number): number {
+    if (!this.hand) return 0;
+    let d = 0;
+    this.wellen.forEach((w, i) => (d += w.a * Math.sin((x * Math.cos(i * 1.9) + z * Math.sin(i * 1.9)) * w.v * 1.6 + w.ph * 2)));
+    return d * this.hand.staerke * 0.8;
   }
 
   /** Point at arc length `s`, profile position `p`, pushed `offset` along the surface normal. */
@@ -64,9 +102,16 @@ export class TierSurface {
     out.nx = o.nx * cos;
     out.ny = sin;
     out.nz = o.nz * cos;
-    out.x = o.x - o.nx * inset + out.nx * offset;
-    out.y = this.y0 + y + out.ny * offset;
-    out.z = o.z - o.nz * inset + out.nz * offset;
+    let quer = offset;
+    let hoch = 0;
+    if (this.hand) {
+      const d = this.abweichung(s, Math.min(p, this.sideHeight));
+      quer += d * cos;
+      hoch = sin * d * this.hand.kante;
+    }
+    out.x = o.x - o.nx * inset + o.nx * cos * quer;
+    out.y = this.y0 + y + sin * offset + hoch;
+    out.z = o.z - o.nz * inset + o.nz * cos * quer;
     out.tx = o.tx;
     out.tz = o.tz;
     return out;
@@ -80,16 +125,19 @@ export type UvMode =
   | 'fit';
 
 /** Triangulated wall + rounded edge + top of a tier. */
-export function buildTierGeometry(surface: TierSurface, uvMode: UvMode, texSize: number): THREE.BufferGeometry {
+export function buildTierGeometry(surface: TierSurface, uvMode: UvMode, texSize: number, deckelGlatt = false): THREE.BufferGeometry {
   const o = surface.outline;
   const n = o.n;
   const filletSegments = 10;
-  const rows = 2 + filletSegments;
+  const wand = surface.istHandarbeit ? Math.max(4, Math.round(surface.sideHeight / 0.55)) : 1;
+  const rows = wand + 1 + filletSegments;
   const cols = n + 1;
   const repeatU = Math.max(1, Math.round(o.length / texSize));
+  // Deckel als Ringe zur Mitte hin, damit auch er leicht uneben sein kann
+  const ringe = surface.istHandarbeit ? 14 : 1;
 
   const capStart = cols * rows;
-  const vertexCount = capStart + n;
+  const vertexCount = capStart + n * ringe + 1;
   const position = new Float32Array(vertexCount * 3);
   const normal = new Float32Array(vertexCount * 3);
   const uv = new Float32Array(vertexCount * 2);
@@ -97,7 +145,7 @@ export function buildTierGeometry(surface: TierSurface, uvMode: UvMode, texSize:
   const pt = emptySurfacePoint();
 
   for (let j = 0; j < rows; j++) {
-    const p = j === 0 ? 0 : surface.sideHeight + ((j - 1) / filletSegments) * surface.filletArc;
+    const p = j <= wand ? (j / wand) * surface.sideHeight : surface.sideHeight + ((j - wand) / filletSegments) * surface.filletArc;
     for (let i = 0; i < cols; i++) {
       surface.at((i % n) * o.step, p, 0, pt);
       const k = j * cols + i;
@@ -121,21 +169,53 @@ export function buildTierGeometry(surface: TierSurface, uvMode: UvMode, texSize:
     }
   }
 
-  // flat top: triangulate the ring where the fillet ends
-  const ring: THREE.Vector2[] = [];
   const lastRow = (rows - 1) * cols;
-  for (let i = 0; i < n; i++) {
-    const src = lastRow + i;
-    const k = capStart + i;
-    position[k * 3] = position[src * 3];
-    position[k * 3 + 1] = position[src * 3 + 1];
-    position[k * 3 + 2] = position[src * 3 + 2];
+  const deckelUv = (k: number) => {
     normal[k * 3 + 1] = 1;
-    uv[k * 2] = uvMode === 'fit' ? position[k * 3] / texSize : position[k * 3] / texSize;
+    // gekämmt wird nur die Wand, oben bleibt die Creme glatt gestrichen
+    if (deckelGlatt) return;
+    uv[k * 2] = position[k * 3] / texSize;
     uv[k * 2 + 1] = uvMode === 'fit' ? 1.5 : position[k * 3 + 2] / texSize;
-    ring.push(new THREE.Vector2(position[k * 3], position[k * 3 + 2]));
+  };
+  if (ringe === 1) {
+    // flat top: triangulate the ring where the fillet ends
+    const ring: THREE.Vector2[] = [];
+    for (let i = 0; i < n; i++) {
+      const k = capStart + i;
+      for (let c = 0; c < 3; c++) position[k * 3 + c] = position[(lastRow + i) * 3 + c];
+      deckelUv(k);
+      ring.push(new THREE.Vector2(position[k * 3], position[k * 3 + 2]));
+    }
+    appendCap(ring, capStart, position, index);
+  } else {
+    let mx = 0;
+    let mz = 0;
+    for (let i = 0; i < n; i++) {
+      mx += position[(lastRow + i) * 3] / n;
+      mz += position[(lastRow + i) * 3 + 2] / n;
+    }
+    for (let r = 0; r <= ringe; r++) {
+      const t = 1 - r / ringe;
+      for (let i = 0; i < (r === ringe ? 1 : n); i++) {
+        const k = capStart + r * n + i;
+        const q = (lastRow + i) * 3;
+        const x = mx + (position[q] - mx) * t;
+        const z = mz + (position[q + 2] - mz) * t;
+        const innen = Math.min(1, r / 2);
+        position[k * 3] = x;
+        position[k * 3 + 1] = position[q + 1] * (1 - innen) + (surface.topY + surface.deckel(x, z)) * innen;
+        position[k * 3 + 2] = z;
+        deckelUv(k);
+        if (r === 0) continue;
+        const a = k - n;
+        if (r === ringe) for (let q2 = 0; q2 < n; q2++) index.push(capStart + (r - 1) * n + q2, k, capStart + (r - 1) * n + ((q2 + 1) % n));
+        else {
+          const a1 = a - i + ((i + 1) % n);
+          index.push(a, k, a1, a1, k, k - i + ((i + 1) % n));
+        }
+      }
+    }
   }
-  appendCap(ring, capStart, position, index);
 
   // make sure the wall faces outwards
   const geometry = new THREE.BufferGeometry();
@@ -144,6 +224,19 @@ export function buildTierGeometry(surface: TierSurface, uvMode: UvMode, texSize:
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geometry.setIndex(index);
   fixWinding(geometry);
+  if (surface.istHandarbeit) {
+    geometry.computeVertexNormals();
+    // Naht der Wand und Übergang zum Deckel glätten
+    const nn = geometry.getAttribute('normal');
+    const paar = (a: number, b: number) => {
+      const v = new THREE.Vector3(nn.getX(a) + nn.getX(b), nn.getY(a) + nn.getY(b), nn.getZ(a) + nn.getZ(b)).normalize();
+      nn.setXYZ(a, v.x, v.y, v.z);
+      nn.setXYZ(b, v.x, v.y, v.z);
+    };
+    for (let j = 0; j < rows; j++) paar(j * cols, j * cols + n);
+    for (let i = 0; i < n; i++) paar(lastRow + i, capStart + i);
+    nn.setXYZ(lastRow + n, nn.getX(lastRow), nn.getY(lastRow), nn.getZ(lastRow));
+  }
   return geometry;
 }
 

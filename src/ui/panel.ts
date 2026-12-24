@@ -22,12 +22,15 @@ import type {
   SymbolEintrag,
   SymbolKonfig,
   TopperAnordnung,
+  ThemaGruppe,
+  TopperGruppe,
   TopperKonfig,
 } from '../modell/typen';
 import { kosten } from '../kosten/speicher';
 import { preisAufteilung } from '../kosten/aufteilung';
 import { berechne, euro, flaecheJePortion, formFlaeche } from '../kosten/rechner';
 import { vorlagenBild } from '../archiv/vorlagenBilder';
+import { dekoBild } from '../archiv/dekoBilder';
 import { FUELLUNG_FARBEN, TEIG_FARBEN } from '../render/anschnitt';
 import { groesseFuerGaeste } from '../modell/gaeste';
 import { fuerGaeste } from '../modell/groesse';
@@ -60,6 +63,9 @@ export interface PanelAktionen {
   ar: () => void;
   teilen: () => void;
 }
+
+/** Plätze für einzelne Figuren, der Reihe nach vergeben */
+const FREIE_PLAETZE: Array<[number, number]> = [[0, 0], [-0.5, 0], [0.5, 0], [0, -0.5], [0, 0.5], [-0.45, -0.45], [0.45, -0.45]];
 
 /** Der Weg durch den Konfigurator; jeder Abschnitt gehört zu genau einem Schritt. */
 const SCHRITTE = [
@@ -134,7 +140,7 @@ export class Panel {
       allergien: () => (kosten.daten.einstellungen.allergieOptionen.some((o) => o.aktiv) ? this.abschnitt('allergien', 'Allergien & Ernährung', this.allergien(), this.k.allergien.length) : null),
       ueberzug: () => this.abschnitt('ueberzug', 'Überzug & Farbe', this.ueberzug()),
       rand: () => this.abschnitt('rand', 'Bordüren & Drip', this.rand()),
-      deko: () => this.abschnitt('deko', 'Früchte, Blüten & Streusel', this.deko(), this.k.topper.length + (this.k.streusel.typ !== 'keine' ? 1 : 0)),
+      deko: () => this.abschnitt('deko', 'Deko, Figuren & Streusel', this.deko(), this.k.topper.length + (this.k.streusel.typ !== 'keine' ? 1 : 0)),
       schrift: () => this.abschnitt('schrift', 'Schrift, Namen & Zahlen', this.schrift(), this.k.schrift.length),
       aufleger: () => this.abschnitt('aufleger', 'Bild als essbarer Druck', this.aufleger(), this.k.aufleger.aktiv ? 1 : 0),
       motive: () => this.abschnitt('motive', 'Motive aus Fondant', this.motive(), this.k.symbole.length),
@@ -244,9 +250,20 @@ export class Panel {
 
   /* ---------- Vorlagen ---------- */
 
+  private themaGruppe: ThemaGruppe | 'alle' = 'alle';
+
   private themen(): Node[] {
+    const filter = h('div', { class: 'motiv-filter', role: 'group', 'aria-label': 'Vorlagen filtern' });
+    for (const [id, name] of archiv.themaGruppen) {
+      const b = h('button', { type: 'button', class: id === this.themaGruppe ? 'aktiv' : '', 'aria-pressed': String(id === this.themaGruppe), 'data-fokus': `themagruppe-${id}` }, name);
+      b.addEventListener('click', () => {
+        this.themaGruppe = id;
+        this.render();
+      });
+      filter.append(b);
+    }
     const raster = h('div', { class: 'themen' });
-    for (const thema of archiv.themen) {
+    for (const thema of archiv.themen.filter((t) => this.themaGruppe === 'alle' || t.gruppe === this.themaGruppe)) {
       const bild = vorlagenBild(thema.id);
       const karte = h(
         'button',
@@ -264,7 +281,7 @@ export class Panel {
       const echt = this.k.thema === thema.id ? echtesFoto(thema.id) : null;
       if (echt) raster.append(h('figure', { class: 'echtes-foto' }, h('img', { src: echt.bild, alt: echt.text, loading: 'lazy' }), h('figcaption', {}, h('strong', {}, 'Ähnlich schon gebacken'), echt.text)));
     }
-    return [raster];
+    return [filter, raster];
   }
 
   private wunschText = '';
@@ -444,10 +461,11 @@ export class Panel {
         'Überzug',
         this.etage.ueberzug,
         archiv.ueberzuege.map((u) => ({ id: u.id, name: u.name, titel: u.beschreibung })),
-        (id) => this.setze((k) => (k.etagen[i].ueberzug = id)),
+        (id) => this.umbau((k) => (k.etagen[i].ueberzug = id)),
         'text',
       ),
       farbwahl('Farbe des Kuchens', this.etage.farbe, (hex) => this.setze((k) => (k.etagen[i].farbe = hex))),
+      finde(archiv.ueberzuege, this.etage.ueberzug).farbspiel ? farbwahl('Zweite Farbe', this.etage.farbe2, (hex) => this.setze((k) => (k.etagen[i].farbe2 = hex))) : null,
     ].filter((n): n is HTMLElement => n !== null);
   }
 
@@ -538,7 +556,7 @@ export class Panel {
         b.addEventListener('click', () => this.umbau((k) => setze(k.etagen[i], r.id)));
         raster.append(b);
       }
-      return h('div', { class: 'feld' }, h('span', { class: 'feld-name' }, titel), raster);
+      return h('div', { class: 'feld', 'data-anker': titel === 'Teig' ? 'teig' : 'fuellung' }, h('span', { class: 'feld-name' }, titel), raster);
     };
     const teige = rezepte.filter((r) => r.art === 'teig');
     const fuellungen = [...rezepte.filter((r) => r.art === 'fuellung'), { id: 'keine', name: 'Ohne Füllung' }];
@@ -576,6 +594,7 @@ export class Panel {
     if (drip.aktiv) {
       teile.push(
         farbwahl('Farbe des Drips', drip.farbe, (hex) => this.setze((k) => (k.etagen[i].drip.farbe = hex))),
+        schalter('Oberseite mit Glasur bedecken', drip.deckel !== false, (an) => this.setze((k) => (k.etagen[i].drip.deckel = an))),
         regler('Länge der Tropfen', drip.laenge, { min: 0, max: 1, schritt: 0.05, format: prozent }, (w) => this.setze((k) => (k.etagen[i].drip.laenge = w))),
         regler('Anzahl der Tropfen', drip.dichte, { min: 0, max: 1, schritt: 0.05, format: prozent }, (w) => this.setze((k) => (k.etagen[i].drip.dichte = w))),
       );
@@ -806,27 +825,81 @@ export class Panel {
 
   /* ---------- Deko & Streusel ---------- */
 
+  private dekoGruppe: TopperGruppe = 'fruechte';
+  private dekoOffen = false;
+
+  /** Auswahl aller Deko-Stücke mit Bild, nach Gruppen. */
+  private dekoWahl(): HTMLElement {
+    const filter = h('div', { class: 'motiv-filter' });
+    for (const g of archiv.topperGruppen) {
+      const b = h('button', { type: 'button', class: g.id === this.dekoGruppe ? 'aktiv' : '', 'aria-pressed': g.id === this.dekoGruppe }, g.name);
+      b.addEventListener('click', () => {
+        this.dekoGruppe = g.id;
+        this.render();
+      });
+      filter.append(b);
+    }
+    const raster = h('div', { class: 'motivwahl dekowahl', role: 'group', 'aria-label': 'Deko' });
+    for (const t of archiv.topper.filter((x) => x.gruppe === this.dekoGruppe)) {
+      const b = h('button', { type: 'button', class: 'motiv-kachel', title: t.name }, h('img', { src: dekoBild(t.id), alt: '', width: 160, height: 160, loading: 'lazy' }), h('span', {}, t.name));
+      b.addEventListener('click', () => {
+        this.dekoOffen = false;
+        this.umbau((k) => {
+          const neu = neuerTopper({ typ: t.id, farbe: t.standardFarbe, ...t.start });
+          // Einzelstücke nebeneinander stellen, nicht ineinander
+          if (neu.anordnung === 'frei') {
+            const frei = k.topper.filter((x) => x.anordnung === 'frei');
+            const ort = FREIE_PLAETZE.find(([x, y]) => frei.every((f) => Math.hypot(f.x - x, f.y - y) > 0.42)) ?? FREIE_PLAETZE[0];
+            [neu.x, neu.y] = ort;
+          }
+          k.topper.push(neu);
+        });
+      });
+      raster.append(b);
+    }
+    return h('div', { class: 'deko-auswahl' }, filter, raster);
+  }
+
   private topperKarte(t: TopperKonfig, index: number): HTMLElement {
     const lies = (k: KuchenKonfig) => k.topper[index];
     const eintrag = finde(archiv.topper, t.typ);
     const anordnungen: Array<{ id: TopperAnordnung; name: string }> = [
-      { id: 'kranz', name: 'Kranz am Rand' },
-      { id: 'halbmond', name: 'Halbmond' },
+      { id: 'frei', name: 'An einer Stelle meiner Wahl' },
       { id: 'mitte', name: 'In der Mitte' },
+      { id: 'haufen', name: 'In der Mitte aufgetürmt' },
+      { id: 'halbmond', name: 'Halbmond' },
+      { id: 'kranz', name: 'Kranz am Rand' },
       { id: 'verstreut', name: 'Verstreut' },
+      { id: 'flaeche', name: 'Ganze Oberseite belegt' },
+      { id: 'kaskade', name: 'Läuft seitlich hinab' },
+      { id: 'seite', name: 'An den Seitenwänden' },
+      { id: 'rand', name: 'Hängt an der Oberkante' },
+      { id: 'mantel', name: 'Rundherum an der Wand' },
+      { id: 'fuss', name: 'Auf der Platte vor der Torte' },
     ];
     const randOben = finde(archiv.bordueren, this.k.etagen[this.k.etagen.length - 1].borduereOben.typ);
     if (randOben.art === 'tupfen' || t.anordnung === 'tupfen') anordnungen.unshift({ id: 'tupfen', name: 'Auf den Tupfen am Rand' });
+    const grad = (w: number) => `${w}°`;
     const teile: Node[] = [
-      auswahl('Art', t.typ, archiv.topper, (id) =>
+      auswahl('Art', t.typ, archiv.topper.filter((x) => x.gruppe === eintrag.gruppe), (id) =>
         this.umbau((k) => {
           lies(k).typ = id;
           lies(k).farbe = finde(archiv.topper, id).standardFarbe;
         }),
       ),
-      auswahl('Anordnung', t.anordnung, anordnungen, (a) => this.setze((k) => (lies(k).anordnung = a))),
+      auswahl('Anordnung', t.anordnung, anordnungen, (a) => this.umbau((k) => (lies(k).anordnung = a))),
       regler('Anzahl', t.anzahl, { ...GRENZEN.topperAnzahl, schritt: 1 }, (w) => this.setze((k) => (lies(k).anzahl = w))),
+      regler('Größe', t.groesse, { ...GRENZEN.topperGroesse, format: prozent }, (w) => this.setze((k) => (lies(k).groesse = w))),
     ];
+    if (t.anordnung === 'frei') {
+      teile.push(
+        regler('Links / rechts', t.x, { min: -1, max: 1, schritt: 0.05, format: prozent }, (w) => this.setze((k) => (lies(k).x = w))),
+        regler('Hinten / vorn', t.y, { min: -1, max: 1, schritt: 0.05, format: prozent }, (w) => this.setze((k) => (lies(k).y = w))),
+        regler('Drehung', t.winkel, { min: -180, max: 180, schritt: 5, format: grad }, (w) => this.setze((k) => (lies(k).winkel = w))),
+      );
+    } else if (['halbmond', 'kaskade', 'fuss', 'rand', 'kranz'].includes(t.anordnung)) {
+      teile.push(regler('Um die Torte drehen', t.winkel, { min: -180, max: 180, schritt: 5, format: grad }, (w) => this.setze((k) => (lies(k).winkel = w))));
+    }
     if (eintrag.faerbbar) teile.push(farbwahl('Farbe', t.farbe, (hex) => this.setze((k) => (lies(k).farbe = hex))));
     return this.karte(eintrag.name, teile, () => this.umbau((k) => k.topper.splice(index, 1)), t.uid);
   }
@@ -842,7 +915,11 @@ export class Panel {
     ];
     const teile: Node[] = [
       ...this.k.topper.map((t, i) => this.topperKarte(t, i)),
-      h('div', { class: 'knopfreihe' }, knopf('+ Deko hinzufügen', () => this.umbau((k) => k.topper.push(neuerTopper()))), knopf('Neu verteilen', () => this.setze((k) => (k.seed = (k.seed % 9973) + 1)))),
+      h('div', { class: 'knopfreihe' }, knopf(this.dekoOffen ? 'Auswahl schließen' : '+ Deko hinzufügen', () => {
+        this.dekoOffen = !this.dekoOffen;
+        this.render();
+      }), knopf('Neu verteilen', () => this.setze((k) => (k.seed = (k.seed % 9973) + 1)))),
+      ...(this.dekoOffen || !this.k.topper.length ? [this.dekoWahl()] : []),
       h('hr', {}),
       anker(auswahl('Streusel & Rand', s.typ, archiv.streusel, (id) => this.umbau((k) => (k.streusel.typ = id))), 'streusel'),
     ];

@@ -175,6 +175,44 @@ export function erdbeere(rng: Rng): THREE.Object3D {
   return m;
 }
 
+/** liegende Erdbeere mit grünem Kelch und Stielansatz */
+export function erdbeereGruen(rng: Rng): THREE.Object3D {
+  const frucht = erdbeere(rng);
+  frucht.rotation.set(0, rng() * 6.28, 0);
+  const g = new THREE.Group();
+  const kelch = einmal('kelch', () => {
+    const teile: THREE.BufferGeometry[] = [];
+    const r = mulberry32(17);
+    for (let i = 0; i < 9; i++) {
+      const lang = 0.95 + r() * 0.35;
+      const blatt = new THREE.PlaneGeometry(1, 1, 4, 7);
+      const p = blatt.getAttribute('position');
+      const hoch = 0.1 + r() * 0.25;
+      for (let k = 0; k < p.count; k++) {
+        const u = p.getX(k) * 2;
+        const v = p.getY(k) + 0.5;
+        const breit = 0.21 * Math.sin(Math.PI * Math.min(0.99, 0.2 + v * 0.8));
+        p.setXYZ(k, u * breit, -0.06 + hoch * v * v - 0.35 * v * v * v + 0.12 * u * u * breit, 0.1 + v * lang);
+      }
+      blatt.computeVertexNormals();
+      blatt.rotateY((i / 9) * 6.283 + r() * 0.25);
+      teile.push(faerbe(blatt.toNonIndexed(), (k) => misch(F('#3f7d2c'), F('#8cb84a'), 0.2 + 0.5 * streu(k, i, 2))));
+    }
+    const stiel = new THREE.CylinderGeometry(0.06, 0.08, 0.5, 6).translate(0, -0.26, 0).toNonIndexed();
+    teile.push(faerbe(stiel, () => F('#7da048')));
+    return bezogenAuf(mergeGeometries(teile)!, '#5a9438');
+  });
+  g.add(frucht, new THREE.Mesh(kelch, new THREE.MeshPhysicalMaterial({ color: '#5a9438', vertexColors: true, roughness: 0.55, side: THREE.DoubleSide })));
+  g.position.y = -1.2;
+  const lage = new THREE.Group();
+  lage.add(g);
+  lage.rotation.set(1.15 + (rng() - 0.5) * 0.7, rng() * 6.28, 0, 'YXZ');
+  lage.position.y = 1.1;
+  const halter = new THREE.Group();
+  halter.add(lage);
+  return halter;
+}
+
 /** Schnittfläche einer Erdbeere: heller Kern, feine Fasern, roter Rand. */
 function schnittBild(): THREE.CanvasTexture {
   const c = document.createElement('canvas');

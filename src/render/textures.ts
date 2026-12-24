@@ -98,6 +98,42 @@ export function buttercreamNormal(): THREE.Texture {
   });
 }
 
+/** Rustikal gespachtelt: übereinanderliegende Striche der Palette mit aufgeworfenen Rändern. */
+export function spachtelNormal(): THREE.Texture {
+  return cached('spachtel', () => {
+    const s = 512;
+    const rng = mulberry32(303);
+    const h = fbm(s, s, [[4, 14, 0.7], [8, 40, 0.3]], 71);
+    for (let i = 0; i < h.length; i++) h[i] *= 0.5;
+    const rillen = fbm(s, s, [[2, 120, 0.6], [4, 220, 0.4]], 87);
+    for (let n = 0; n < 170; n++) {
+      const cx = rng() * s;
+      const cy = rng() * s;
+      const lang = s * (0.12 + rng() * 0.26);
+      const breit = s * (0.016 + rng() * 0.032);
+      const kipp = (rng() - 0.5) * 0.36;
+      const neigung = (rng() - 0.35) * 0.5;
+      const basis = 0.22 + rng() * 0.25;
+      const steigung = (rng() - 0.5) * 0.25;
+      for (let dx = -Math.ceil(lang); dx <= lang; dx++) {
+        const u = dx / lang;
+        const mitte = cy + dx * kipp * 0.35 + Math.sin(u * 2.5 + n) * 3;
+        const hb = breit * Math.sqrt(1 - u * u * 0.96) * (1 + 0.12 * Math.sin(u * 9 + n));
+        for (let dy = -Math.ceil(hb * 1.35); dy <= hb * 1.35; dy++) {
+          const v = dy / hb;
+          const x = ((Math.round(cx + dx) % s) + s) % s;
+          const y = ((Math.round(mitte + dy) % s) + s) % s;
+          const k = y * s + x;
+          const deck = 1 - smoothstep(0.92, 1.3, Math.abs(v));
+          const ziel = basis + neigung * v * 0.4 + steigung * u + rillen[k] * 0.09 + 0.17 * Math.exp(-(((Math.abs(v) - 0.98) / 0.13) ** 2)) * (v > 0 ? 1 : 0.35);
+          h[k] = h[k] * (1 - deck) + ziel * deck;
+        }
+      }
+    }
+    return normalMapFromHeight(h, s, s, 5);
+  });
+}
+
 /** Regular grooves left by a decorating comb. */
 export function combedNormal(): THREE.Texture {
   return cached('combed', () => {
@@ -119,8 +155,8 @@ export function combedNormal(): THREE.Texture {
 export function fondantNormal(): THREE.Texture {
   return cached('fondant', () => {
     const s = 256;
-    const h = fbm(s, s, [[5, 5, 0.7], [11, 11, 0.3]], 31);
-    return normalMapFromHeight(h, s, s, 2.2);
+    const h = fbm(s, s, [[5, 5, 0.66], [11, 11, 0.24], [90, 90, 0.1]], 31);
+    return normalMapFromHeight(h, s, s, 3.2);
   });
 }
 
@@ -217,6 +253,59 @@ function canvasTexture(w: number, h: number, data: Uint8ClampedArray, color: boo
   tex.anisotropy = 8;
   if (color) tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+export type FarbSpiel = 'verlauf' | 'aquarell' | 'marmor';
+
+/** Zweifarbige Oberflächen: Farbverlauf von unten nach oben, Aquarell-Buttercreme und marmorierter Fondant. */
+export function farbSpiel(art: FarbSpiel, hex: string, hex2: string): THREE.Texture {
+  const key = `spiel:${art}:${hex}:${hex2}`;
+  const alte = [...cache.keys()].filter((k) => k.startsWith('spiel:') && k !== key);
+  if (alte.length > 12) {
+    cache.get(alte[0])!.dispose();
+    cache.delete(alte[0]);
+  }
+  return cached(key, () => {
+    const s = 512;
+    const a = hexToRgb(hex);
+    const b = hexToRgb(hex2);
+    const data = new Uint8ClampedArray(s * s * 4);
+    const wisch = fbm(s, s, art === 'marmor' ? [[3, 3, 0.5], [7, 7, 0.3], [15, 15, 0.2]] : [[3, 16, 0.5], [6, 40, 0.3], [11, 100, 0.2]], 211);
+    const wolke = fbm(s, s, [[4, 4, 0.6], [9, 9, 0.4]], 97);
+    for (let y = 0; y < s; y++) {
+      const v = 1 - y / (s - 1);
+      for (let x = 0; x < s; x++) {
+        const i = y * s + x;
+        let t: number;
+        if (art === 'verlauf') t = 1 - smoothstep(0.02, 0.86, v + (wisch[i] - 0.5) * 0.34 + (wolke[i] - 0.5) * 0.12);
+        else if (art === 'aquarell') {
+          const band = Math.exp(-(((v - 0.42 + (wolke[i] - 0.5) * 0.55) / 0.23) ** 2));
+          t = Math.min(1, band * (0.55 + wisch[i] * 0.9)) * 0.92 + 0.35 * smoothstep(0.55, 0.75, wisch[i]) * (1 - smoothstep(0.6, 0.95, v));
+          t *= 1 - smoothstep(0.88, 1, v);
+        } else {
+          // Adern: verzerrte Höhenlinien, dazu weiche Schleier
+          const w = wolke[((y + Math.round(wisch[i] * 90)) % s) * s + ((x + Math.round(wisch[i] * 140)) % s)];
+          const ader = Math.abs(((wisch[i] * 1.2 + w * 1.6) * 1.5) % 1 - 0.5) * 2;
+          t = 0.75 * smoothstep(0.86, 1, ader) * smoothstep(0.35, 0.6, w) + 0.42 * smoothstep(0.42, 0.68, w);
+        }
+        t = Math.min(1, Math.max(0, t));
+        for (let c = 0; c < 3; c++) data[i * 4 + c] = mix(a[c], b[c], t);
+        data[i * 4 + 3] = 255;
+      }
+    }
+    const tex = canvasTexture(s, s, data, true);
+    if (art === 'marmor') tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  });
+}
+
+/** Feine Prägung der goldenen Tortenplatte. */
+export function praegung(): THREE.Texture {
+  return cached('praegung', () => {
+    const s = 256;
+    const h = fbm(s, s, [[40, 40, 0.35], [70, 70, 0.3], [6, 6, 0.35]], 401);
+    return normalMapFromHeight(h, s, s, 3.4);
+  });
 }
 
 /** Wood grain for the serving board. */

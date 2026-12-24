@@ -9,6 +9,8 @@
 
 /** Tropfglasur, die vom oberen Rand einer Etage herunterläuft. */
 export interface DripKonfig {
+  /** false = nur Tropfen an der Kante, die Oberseite bleibt frei */
+  deckel?: boolean;
   aktiv: boolean;
   farbe: string;
   /** 0 = kurze Tropfen, 1 = fast bis zum Boden */
@@ -30,6 +32,8 @@ export interface EtageKonfig {
   /** id eines Überzugs aus dem Archiv */
   ueberzug: string;
   farbe: string;
+  /** zweite Farbe für Farbverlauf, Aquarell und Marmor */
+  farbe2: string;
   /** id eines Teig-Rezepts aus den Kostendaten */
   teig: string;
   /** id eines Füllungs-Rezepts aus den Kostendaten, 'keine' = ohne Füllung */
@@ -51,15 +55,30 @@ export interface StreuselKonfig {
   bereich: StreuselBereich;
 }
 
-export type TopperAnordnung = 'kranz' | 'halbmond' | 'mitte' | 'verstreut' | 'tupfen';
+/**
+ * kranz, halbmond, mitte, verstreut, tupfen = oben auf der Torte
+ * haufen  = aufgetürmt in der Mitte · flaeche = dicht an dicht über die ganze Oberseite
+ * kaskade = läuft von oben über alle Etagen seitlich hinab
+ * rand    = an der Oberkante, hängt nach außen · seite = verstreut an den Wänden
+ * mantel  = steht dicht an dicht rund um die Wand
+ * fuss    = steht auf der Platte vor der Torte · frei = einzeln an gewählter Stelle
+ */
+export type TopperAnordnung = 'kranz' | 'halbmond' | 'mitte' | 'verstreut' | 'tupfen' | 'haufen' | 'flaeche' | 'kaskade' | 'rand' | 'seite' | 'mantel' | 'fuss' | 'frei';
 
-/** Dreidimensionale Deko auf der obersten Etage (Beeren, Kerzen, Macarons …). */
+/** Dreidimensionale Deko (Beeren, Blumen, Kerzen, Figuren …). */
 export interface TopperKonfig {
   uid: string;
   typ: string;
   anordnung: TopperAnordnung;
   anzahl: number;
   farbe: string;
+  /** Größe im Verhältnis zur normalen Größe */
+  groesse: number;
+  /** Grad um den Kuchen (0 = vorn): Mitte von Halbmond, Kaskade und Fuß; bei frei die Drehung des Stücks */
+  winkel: number;
+  /** nur frei: Stelle auf der Oberseite, -1…1 (x = links/rechts, y = hinten/vorn) */
+  x: number;
+  y: number;
 }
 
 /** oben = liegt flach auf der Oberseite · seite = an der Seitenwand · stehend = steht aufrecht auf der Oberseite */
@@ -213,7 +232,7 @@ export interface FormEintrag extends ArchivEintrag {
   umriss: () => Array<[number, number]>;
 }
 
-export type UeberzugTextur = 'glatt' | 'buttercreme' | 'naked' | 'gekaemmt';
+export type UeberzugTextur = 'glatt' | 'buttercreme' | 'naked' | 'gekaemmt' | 'rustikal';
 
 export interface UeberzugEintrag extends ArchivEintrag {
   beschreibung: string;
@@ -225,16 +244,18 @@ export interface UeberzugEintrag extends ArchivEintrag {
   /** 0…1 samtiger Schimmer */
   samt: number;
   textur: UeberzugTextur;
+  /** zweifarbige Oberfläche, die zweite Farbe steht in der Etage */
+  farbspiel?: 'verlauf' | 'aquarell' | 'marmor';
 }
 
 export interface BorduereEintrag extends ArchivEintrag {
-  art: 'keine' | 'perlen' | 'tupfen' | 'muscheln' | 'band' | 'gras' | 'rosetten';
+  art: 'keine' | 'perlen' | 'tupfen' | 'muscheln' | 'band' | 'gras' | 'rosetten' | 'girlande' | 'welle';
   /** Größe eines Elements in cm */
   groesse: number;
 }
 
 export interface StreuselEintrag extends ArchivEintrag {
-  art: 'keine' | 'staebchen' | 'perlen' | 'konfetti' | 'sterne' | 'mandeln' | 'raspel';
+  art: 'keine' | 'staebchen' | 'perlen' | 'konfetti' | 'sterne' | 'mandeln' | 'raspel' | 'krokant' | 'blattgold';
   /** feste Farben (Mandelblättchen, Schokoraspel) statt einer wählbaren Palette */
   farben?: string[];
 }
@@ -244,6 +265,8 @@ export interface StreuselPalette extends ArchivEintrag {
   metallic?: boolean;
 }
 
+export type TopperGruppe = 'fruechte' | 'blumen' | 'suesses' | 'schmuck' | 'figuren';
+
 export interface TopperEintrag extends ArchivEintrag {
   /** Schlüssel der 3D-Bauanleitung im Renderer */
   bau: string;
@@ -252,6 +275,13 @@ export interface TopperEintrag extends ArchivEintrag {
   /** ob die gewählte Farbe verwendet wird (Beeren haben feste Farben) */
   faerbbar: boolean;
   standardFarbe: string;
+  gruppe: TopperGruppe;
+  /** passender Anfang, wenn die Deko neu gewählt wird */
+  start?: { anordnung: TopperAnordnung; anzahl: number };
+  /** Handarbeit je Stück im Verhältnis zu einem einfachen Teil wie einer Erdbeere (Standard 1) */
+  arbeit?: number;
+  /** Einzelstück mit Vorderseite: schaut nach vorn statt zufällig gedreht */
+  figur?: boolean;
 }
 
 export interface SymbolEbene {

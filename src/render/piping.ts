@@ -6,25 +6,37 @@ import { emptySample, sampleOutline } from './outline';
 import { mulberry32, type Rng } from './random';
 import { emptySurfacePoint, type TierSurface } from './tierSurface';
 
+/** Eckpunktfarbe: In den Kerben der Creme fällt wenig Licht ein, sie werden dunkler und etwas wärmer. */
+function kerbe(farbe: number[], hoch: number, tiefe: number): void {
+  const d = tiefe * (1 - hoch);
+  farbe.push(1 - d * 0.8, 1 - d, 1 - d * 1.1);
+}
+
 /** A piped star-tip dollop: wide ridged base tapering into a soft peak. Base sits on y = 0. */
 export function makeDollop(radius: number, height: number, lobes = 7, twist = 0.9, rings = 14): THREE.BufferGeometry {
   const radial = lobes * 6;
   const position: number[] = [];
+  const farbe: number[] = [];
   const index: number[] = [];
   for (let j = 0; j < rings; j++) {
     const t = j / rings;
     const body = 0.55 * Math.pow(1 - t, 1.8) + 0.45 * Math.sqrt(Math.max(0, 1 - t * t));
     const tuck = 0.86 + 0.14 * Math.min(1, t / 0.12);
     const r = radius * body * tuck;
-    const amp = 0.17 * (1 - 0.55 * t);
+    const amp = 0.2 * (1 - 0.6 * t);
     for (let i = 0; i < radial; i++) {
       const a = (i / radial) * Math.PI * 2;
-      const rr = r * (1 + amp * Math.cos(lobes * (a + twist * t)));
+      // breite Rippen mit engen Kerben, wie sie eine Sterntülle zieht
+      const c = Math.cos(lobes * (a + twist * t));
+      const rippe = 1 - 2 * Math.pow((1 - c) / 2, 1.7);
+      const rr = r * (1 + amp * rippe);
+      kerbe(farbe, 0.5 + 0.5 * rippe, 0.3 * (1 - 0.6 * t) + 0.1 * (1 - Math.min(1, t / 0.15)));
       position.push(Math.cos(a) * rr, height * Math.pow(t, 0.92), Math.sin(a) * rr);
     }
   }
   const apex = position.length / 3;
   position.push(0, height, 0);
+  kerbe(farbe, 1, 0);
   for (let j = 0; j < rings - 1; j++) {
     for (let i = 0; i < radial; i++) {
       const a = j * radial + i;
@@ -41,6 +53,7 @@ export function makeDollop(radius: number, height: number, lobes = 7, twist = 0.
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -52,9 +65,10 @@ export function makeDollop(radius: number, height: number, lobes = 7, twist = 0.
  */
 export function makeShell(size: number, lobes = 7): THREE.BufferGeometry {
   const length = size * 1.55;
-  const rings = 16;
-  const radial = lobes * 5;
+  const rings = 18;
+  const radial = lobes * 6;
   const position: number[] = [];
+  const farbe: number[] = [];
   const index: number[] = [];
   for (let j = 0; j <= rings; j++) {
     const t = j / rings;
@@ -65,7 +79,10 @@ export function makeShell(size: number, lobes = 7): THREE.BufferGeometry {
     const cy = r * 0.85;
     for (let i = 0; i < radial; i++) {
       const a = (i / radial) * Math.PI * 2;
-      const rr = r * (1 + 0.16 * Math.cos(lobes * a + t * 2.4));
+      const c = Math.cos(lobes * a + t * 2.4);
+      const rippe = 1 - 2 * Math.pow((1 - c) / 2, 1.7);
+      const rr = r * (1 + 0.17 * rippe);
+      kerbe(farbe, 0.5 + 0.5 * rippe, 0.3);
       position.push(x, Math.max(0, cy + Math.sin(a) * rr), Math.cos(a) * rr);
     }
   }
@@ -80,6 +97,43 @@ export function makeShell(size: number, lobes = 7): THREE.BufferGeometry {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Gespritzte Rose: eine Spirale aus gerippter Creme, außen flach, in der Mitte leicht erhöht. */
+function makeRosette(radius: number): THREE.BufferGeometry {
+  const umlaeufe = 2.4;
+  const n = 84;
+  const radial = 10;
+  const position: number[] = [];
+  const farbe: number[] = [];
+  const index: number[] = [];
+  for (let j = 0; j <= n; j++) {
+    const t = j / n;
+    const w = t * umlaeufe * Math.PI * 2;
+    const bahn = radius * 0.7 * (1 - t * 0.98);
+    const dick = radius * 0.36 * Math.min(1, (1 - t) * 8 + 0.12, t * 14 + 0.12);
+    const hoch = radius * (0.24 + 0.34 * t);
+    for (let i = 0; i < radial; i++) {
+      const a = (i / radial) * Math.PI * 2;
+      const rippe = i % 2 ? -1 : 1;
+      const rr = dick * (1 + 0.13 * rippe);
+      const ab = bahn + Math.cos(a) * rr;
+      kerbe(farbe, 0.5 + 0.5 * Math.sin(a), 0.42);
+      position.push(Math.cos(w) * ab, Math.max(0, hoch + Math.sin(a) * rr), Math.sin(w) * ab);
+      if (j < n) {
+        const p = j * radial + i;
+        const q = j * radial + ((i + 1) % radial);
+        index.push(p, q, p + radial, q, q + radial, p + radial);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -150,6 +204,14 @@ export function buildBorder(
     return mesh;
   }
 
+  if (eintrag.art === 'welle') {
+    // gespritzte Schnüre in weichen Bögen rund um die Wand
+    const teile = [0.2, 0.5, 0.8].map((h, i) => makeSchnur(surface, h * surface.sideHeight, size * 0.5, 0.45, 5 + i, i * 1.7));
+    const g = mergeGeometries(teile)!;
+    teile.forEach((t) => t.dispose());
+    return new THREE.Mesh(g, material);
+  }
+
   let geometry: THREE.BufferGeometry;
   let spacing = size;
   let sink = 0;
@@ -164,12 +226,15 @@ export function buildBorder(
       spacing = tupfenAbstand(size);
       break;
     case 'rosetten':
-      geometry = makeDollop(size / 2, size * 0.5, 8, 3.2);
+      geometry = makeRosette(size / 2);
       spacing = size * 0.98;
       break;
     case 'muscheln':
       geometry = makeShell(size);
       spacing = size * 0.92;
+      break;
+    case 'girlande':
+      geometry = makeShell(size);
       break;
     case 'gras':
       geometry = makeGrassTuft(size, 5);
@@ -179,6 +244,9 @@ export function buildBorder(
     default:
       return null;
   }
+
+  if (geometry.getAttribute('color')) material.vertexColors = true;
+  if (eintrag.art === 'girlande') return buildSwags(surface, place, geometry, material, size, rng);
 
   const count = Math.max(4, Math.round(o.length / spacing));
   const mesh = new THREE.InstancedMesh(geometry, material, count);
@@ -208,7 +276,14 @@ export function buildBorder(
       quat.premultiply(spin);
       k = 0.8 + rng() * 0.45;
     } else if (eintrag.art === 'tupfen' || eintrag.art === 'rosetten') {
-      k = 0.96 + rng() * 0.08;
+      // jeder Tupfen ist etwas anders gedreht, gelehnt und groß
+      k = 0.93 + rng() * 0.13;
+      spin.setFromEuler(new THREE.Euler((rng() - 0.5) * 0.13, rng() * Math.PI * 2, (rng() - 0.5) * 0.13));
+      quat.multiply(spin);
+    } else if (eintrag.art === 'muscheln') {
+      k = 0.95 + rng() * 0.1;
+      spin.setFromEuler(new THREE.Euler((rng() - 0.5) * 0.12, (rng() - 0.5) * 0.14, 0));
+      quat.multiply(spin);
     }
     pos.set(s.x + s.nx * out, y - sink, s.z + s.nz * out);
     scale.set(k, k, k);
@@ -217,6 +292,63 @@ export function buildBorder(
   }
   mesh.instanceMatrix.needsUpdate = true;
   return mesh;
+}
+
+/** Gespritzte Schnur, die in Bögen um die Wand läuft. */
+function makeSchnur(surface: TierSurface, hoehe: number, dicke: number, hub: number, boegen: number, versatz: number): THREE.BufferGeometry {
+  const L = surface.outline.length;
+  const pt = emptySurfacePoint();
+  const punkte: THREE.Vector3[] = [];
+  const n = 160;
+  for (let i = 0; i < n; i++) {
+    const p = hoehe + hub * Math.sin((i / n) * boegen * Math.PI * 2 + versatz);
+    surface.at((i / n) * L, Math.min(surface.sideHeight, Math.max(0.2, p)), dicke * 0.25, pt);
+    punkte.push(new THREE.Vector3(pt.x, pt.y, pt.z));
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(punkte, true), n * 3, dicke / 2, 8, true);
+}
+
+/** Vintage-Girlanden: Muscheln, die in durchhängenden Bögen an die Wand gespritzt sind, mit Tupfen an den Aufhängern. */
+function buildSwags(surface: TierSurface, place: BorderPlace, muschel: THREE.BufferGeometry, material: THREE.Material, size: number, rng: Rng): THREE.Object3D {
+  const group = new THREE.Group();
+  const L = surface.outline.length;
+  const boegen = Math.max(5, Math.round(L / 6.2));
+  const hub = Math.min(2.4, surface.sideHeight * 0.26);
+  const oben = place === 'oben' ? surface.sideHeight - 0.7 : surface.sideHeight * 0.45;
+  const proBogen = Math.max(6, Math.round((L / boegen) * 1.45 / size));
+  const mesh = new THREE.InstancedMesh(muschel, material, boegen * proBogen);
+  const pt = emptySurfacePoint();
+  const pt2 = emptySurfacePoint();
+  const m = new THREE.Matrix4();
+  const x = new THREE.Vector3();
+  const y = new THREE.Vector3();
+  const z = new THREE.Vector3();
+  const lauf = (t: number) => oben - hub * 4 * t * (1 - t);
+  for (let b = 0; b < boegen; b++) {
+    for (let i = 0; i < proBogen; i++) {
+      const t = (i + 0.5) / proBogen;
+      surface.at(((b + t) / boegen) * L, lauf(t), 0, pt);
+      surface.at(((b + t + 0.03) / boegen) * L, lauf(t + 0.03), 0, pt2);
+      x.set(pt2.x - pt.x, pt2.y - pt.y, pt2.z - pt.z).normalize();
+      y.set(pt.nx, pt.ny, pt.nz);
+      z.crossVectors(x, y).normalize();
+      const k = (0.72 + 0.4 * Math.sin(t * Math.PI)) * (0.96 + rng() * 0.08);
+      m.makeBasis(x, y, z).scale(new THREE.Vector3(k, k, k)).setPosition(pt.x, pt.y, pt.z);
+      mesh.setMatrixAt(b * proBogen + i, m);
+    }
+  }
+  const stern = makeDollop(size * 0.62, size * 0.8, 7, 1.4, 12);
+  const knoten = new THREE.InstancedMesh(stern, material, boegen);
+  for (let b = 0; b < boegen; b++) {
+    surface.at((b / boegen) * L, oben, 0, pt);
+    y.set(pt.nx, pt.ny, pt.nz);
+    x.set(pt.tx, 0, pt.tz);
+    z.crossVectors(x, y).normalize();
+    m.makeBasis(x, y, z).setPosition(pt.x, pt.y, pt.z);
+    knoten.setMatrixAt(b, m);
+  }
+  group.add(mesh, knoten);
+  return group;
 }
 
 /** Thin fondant ribbon wrapped around the wall, from profile height `from` upwards. */

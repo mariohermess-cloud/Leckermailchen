@@ -3,8 +3,20 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { BedienZiel, KuchenKonfig } from '../modell/typen';
 import { baueMasse, entsorgeMasse } from './masse';
 import { schneideAn } from './anschnitt';
+import { Belichtung } from './belichtung';
 import { lichtUmgebung } from './licht';
 import { buildCake, disposeCake, type CakeBuild } from './cakeBuilder';
+
+/** Der Strahl trifft auch, was beim Anschneiden weggeschnitten oder ausgeblendet ist: Das zählt nicht. */
+function sichtbar(hit: THREE.Intersection): boolean {
+  for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (!o.visible) return false;
+  const material = (hit.object as THREE.Mesh).material;
+  const m = Array.isArray(material) ? material[hit.face?.materialIndex ?? 0] : material;
+  const ebenen = m?.clippingPlanes;
+  if (!ebenen?.length) return true;
+  const weg = (e: THREE.Plane) => e.distanceToPoint(hit.point) < 0;
+  return !(m.clipIntersection ? ebenen.every(weg) : ebenen.some(weg));
+}
 
 /**
  * The 3D stage: renderer, studio lighting, camera and the current cake.
@@ -17,6 +29,7 @@ export class Stage {
   private readonly controls: OrbitControls;
   private readonly keyLight: THREE.DirectionalLight;
   private readonly ground: THREE.Mesh;
+  private readonly belichtung: Belichtung;
   private cake: CakeBuild | null = null;
   private config: KuchenKonfig | null = null;
   private dirty = true;
@@ -37,7 +50,7 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -45,13 +58,11 @@ export class Stage {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.touchAction = 'none';
 
-    const background = new THREE.Color('#e9e2ec');
-    this.scene.background = background;
-
     this.scene.environment = lichtUmgebung(this.renderer);
-    this.scene.environmentIntensity = 0.62;
+    // Der größere Teil des Raumlichts kommt aus der Belichtung, damit Fugen dunkel bleiben
+    this.scene.environmentIntensity = 0.34;
 
-    this.keyLight = new THREE.DirectionalLight('#fff4e6', 2.3);
+    this.keyLight = new THREE.DirectionalLight('#fff2e2', 1.95);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(2048, 2048);
     this.keyLight.shadow.bias = -0.0004;
@@ -59,10 +70,10 @@ export class Stage {
     this.keyLight.shadow.radius = 6;
     this.scene.add(this.keyLight, this.keyLight.target);
 
-    const fill = new THREE.DirectionalLight('#dfe9ff', 0.45);
+    const fill = new THREE.DirectionalLight('#dfe9ff', 0.3);
     fill.position.set(50, 25, 35);
     this.scene.add(fill);
-    const rim = new THREE.DirectionalLight('#ffffff', 0.5);
+    const rim = new THREE.DirectionalLight('#ffffff', 0.35);
     rim.position.set(10, 35, -60);
     this.scene.add(rim);
 
@@ -73,6 +84,8 @@ export class Stage {
     );
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
+
+    this.belichtung = new Belichtung(this.renderer, this.scene, this.camera, this.keyLight, 1.5, new THREE.Color('#e9e2ec'));
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -184,9 +197,10 @@ export class Stage {
     this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     for (const hit of this.raycaster.intersectObject(this.cake.group, true)) {
+      if (!sichtbar(hit)) continue;
       let o: THREE.Object3D | null = hit.object;
       while (o && !o.userData.ziel) o = o.parent;
-      if (o) return o.userData.ziel as BedienZiel;
+      if (o) return hit.uv && o.userData.zielBei ? (o.userData.zielBei as (uv: THREE.Vector2) => BedienZiel)(hit.uv) : (o.userData.ziel as BedienZiel);
     }
     return null;
   }
@@ -235,12 +249,13 @@ export class Stage {
   /** PNG of the current view. */
   snapshot(): string {
     this.aufbauStart = 0;
-    this.render();
+    this.belichtung.fertig();
+    this.dirty = true;
     return this.renderer.domElement.toDataURL('image/png');
   }
 
   /** Image of the cake from the default view at a fixed size (works even while the preview is hidden). */
-  ansichtBild(breite = 900, hoehe = 760): string {
+  ansichtBild(breite = 900, hoehe = 760, proben = 24): string {
     if (this.torte === null) return '';
     const alt = new THREE.Vector2();
     this.renderer.getSize(alt);
@@ -249,7 +264,7 @@ export class Stage {
     this.renderer.setSize(breite, hoehe, false);
     this.camera.aspect = breite / hoehe;
     this.camera.updateProjectionMatrix();
-    this.render();
+    this.belichtung.fertig(proben);
     const bild = this.renderer.domElement.toDataURL('image/png');
     this.renderer.setSize(alt.x, alt.y, false);
     this.camera.aspect = aspect;
@@ -267,10 +282,23 @@ export class Stage {
     }
     this.cake = buildCake(this.config, () => (this.rebuildQueued = true));
     if (this.schnitt) schneideAn(this.cake, this.config);
+    this.glanz(this.cake.group);
     this.scene.add(this.cake.group);
     this.frame(this.cake);
     this.aktualisiereMasse();
     this.dirty = true;
+  }
+
+  /** Metall und Glasur spiegeln den Raum in voller Stärke. */
+  private glanz(gruppe: THREE.Object3D): void {
+    gruppe.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | undefined;
+      if (!m || Array.isArray(m) || !m.isMeshStandardMaterial) return;
+      const metall = m.metalness > 0.5;
+      if (!metall && !(m.clearcoat >= 0.3)) return;
+      m.envMap = this.scene.environment;
+      m.envMapIntensity = metall ? 1.15 : 0.6;
+    });
   }
 
   /** Fits lights and (when the overall size changed) the camera to the cake. */
@@ -290,6 +318,7 @@ export class Stage {
     cam.near = 1;
     cam.far = (cake.height + reach * 2.4) * 3;
     cam.updateProjectionMatrix();
+    this.belichtung.einrichten(this.keyLight.position, target, extent);
 
     // only re-frame the camera when the cake's overall size class changes, so that
     // adjusting a slider does not fight the user's own view
@@ -341,10 +370,11 @@ export class Stage {
     this.aufbauBild();
     this.controls.update();
     if (this.dirty) this.render();
+    else if (this.belichtung.offen && this.cake) this.belichtung.sammle();
   }
 
   private render(): void {
     this.dirty = false;
-    this.renderer.render(this.scene, this.camera);
+    this.belichtung.sofort();
   }
 }

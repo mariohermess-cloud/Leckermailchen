@@ -96,6 +96,31 @@ export function exportKopie(torte: THREE.Object3D): THREE.Group {
   const inverse = new THREE.Matrix4().copy(torte.matrixWorld).invert();
   const m = new THREE.Matrix4();
   const farbe = new THREE.Color();
+  // Deko mit Eckpunktfarben: Dreiecke gleicher Farbe werden über die ganze Torte zu einem Netz gesammelt
+  const nachFarbe = new Map<string, { material: THREE.MeshStandardMaterial; position: number[]; normal: number[] }>();
+  const sammle = (g: THREE.BufferGeometry, material: THREE.Material) => {
+    const p = g.getAttribute('position');
+    const n = g.getAttribute('normal');
+    const c = g.getAttribute('color');
+    const basis = exportMaterial(material);
+    const stufen = 9;
+    for (let i = 0; i < p.count; i += 3) {
+      farbe.setRGB((c.getX(i) + c.getX(i + 1) + c.getX(i + 2)) / 3, (c.getY(i) + c.getY(i + 1) + c.getY(i + 2)) / 3, (c.getZ(i) + c.getZ(i + 1) + c.getZ(i + 2)) / 3);
+      farbe.multiply(basis.color).convertLinearToSRGB();
+      const grob = [farbe.r, farbe.g, farbe.b].map((x) => Math.round(Math.min(1, x) * stufen) / stufen);
+      const schluessel = `${grob.join()}:${basis.metalness}:${basis.roughness}:${basis.side}`;
+      let teil = nachFarbe.get(schluessel);
+      if (!teil) {
+        const eigen = basis.clone();
+        eigen.color.setRGB(grob[0], grob[1], grob[2], THREE.SRGBColorSpace);
+        nachFarbe.set(schluessel, (teil = { material: eigen, position: [], normal: [] }));
+      }
+      for (let k = i; k < i + 3; k++) {
+        teil.position.push(p.getX(k), p.getY(k), p.getZ(k));
+        teil.normal.push(n.getX(k), n.getY(k), n.getZ(k));
+      }
+    }
+  };
   torte.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || !mesh.visible) return;
@@ -125,6 +150,10 @@ export function exportKopie(torte: THREE.Object3D): THREE.Group {
       }
     } else {
       const roh = mesh.geometry.clone().applyMatrix4(lokal);
+      if (mesh.geometry.userData.eckpunktfarben) {
+        sammle(roh, material);
+        return;
+      }
       // Früchte tragen ihre Farben an den Eckpunkten; hier zählt die Grundfarbe, Nüsschen werden ein eigenes Teil
       if (material.vertexColors) roh.deleteAttribute('color');
       const akzent = mesh.geometry.userData.akzent as { ab: number; farbe: string } | undefined;
@@ -142,6 +171,12 @@ export function exportKopie(torte: THREE.Object3D): THREE.Group {
       wurzel.add(new THREE.Mesh(teil(0, akzent.ab), exportMaterial(material)), new THREE.Mesh(teil(akzent.ab, roh.getAttribute('position').count), kerne));
     }
   });
+  for (const teil of nachFarbe.values()) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(teil.position, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(teil.normal, 3));
+    wurzel.add(new THREE.Mesh(mergeVertices(g, 1e-4), teil.material));
+  }
   wurzel.scale.setScalar(0.01); // cm → m
   // Der USDZ-Export liest die lokale Matrix, die three.js erst beim Rendern aktualisiert –
   // ohne das hier ginge der Maßstab verloren und die Torte wäre 100× zu groß (man steht „im Kuchen“).
