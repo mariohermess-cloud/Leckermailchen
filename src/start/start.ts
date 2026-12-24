@@ -6,7 +6,10 @@ import { kosten } from '../kosten/speicher';
 import { fuerGaeste, hoechstGaeste } from '../modell/groesse';
 import { kopie, neueSchrift, neuerTopper } from '../modell/konfig';
 import type { KuchenKonfig, ThemaGruppe } from '../modell/typen';
+import { beiBelegung } from '../ki/anfragen';
 import { h } from '../ui/elemente';
+import { probierboxDialog, probierboxMoeglich, probierboxText } from '../ui/probierbox';
+import { rechtslinks } from '../ui/recht';
 import type { Backstube } from './backstube';
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -303,16 +306,22 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
     const stufen = [...e.eilStufen].sort((a, b) => a.tage - b.tage);
     const spaeteste = stufen.at(-1);
     const eintrag = (frage: string, antwort: string, offen = false) => h('details', { open: offen }, h('summary', {}, frage), h('p', {}, antwort));
+    const etagen = e.kalender.vorlaufEtagen > e.minVorlauf ? ` Etagentorten brauchen mindestens ${e.kalender.vorlaufEtagen} Tage.` : '';
     const optionen = e.allergieOptionen.filter((o) => o.aktiv).map((o) => o.name.toLowerCase());
     el('fragen').replaceChildren(
-      eintrag('Wie früh muss ich bestellen?', spaeteste ? `Am besten mehr als ${spaeteste.tage} Tage vorher, dann fällt kein Eilzuschlag an. Kurzfristiger geht es oft auch: ${stufen.map((s) => `bis ${s.tage} Tage vorher ${s.prozent}\u00a0%`).join(', ')} Zuschlag auf den Tortenpreis.` : 'Frag deinen Termin einfach an, wir sagen dir, ob er noch frei ist.', true),
+      eintrag('Wie früh muss ich bestellen?', spaeteste ? `Am besten mehr als ${spaeteste.tage} Tage vorher, dann fällt kein Eilzuschlag an. Kurzfristiger geht es oft auch: ${stufen.map((s) => `bis ${s.tage} Tage vorher ${s.prozent}\u00a0%`).join(', ')} Zuschlag auf den Tortenpreis.${etagen}` : `Im Kalender siehst du, welche Tage frei sind.${etagen}`, true),
       eintrag('Wird die Torte geliefert?', `Du kannst sie abholen oder liefern lassen. Die Lieferung kostet ${geld(e.lieferGrund)} plus ${geld(e.lieferProKm)} je Kilometer, jeweils zuzüglich MwSt. Über ${e.lieferMaxKm} km nur auf Anfrage. Etagentorten bauen wir auf Wunsch vor Ort auf.`),
       eintrag('Geht das auch bei Allergien?', `${optionen.length ? `Wählbar sind ${optionen.join(', ')}. ` : ''}In unserer Backstube werden auch Gluten, Milch, Eier und Nüsse verarbeitet, Spuren lassen sich nicht ausschließen. Bei schweren Allergien sprich bitte vor der Bestellung mit uns.`),
-      eintrag('Kann ich mein eigenes Bild verwenden?', 'Ja, als essbaren Druck auf der Torte oder als Band rundherum. Das Bild muss dir gehören. Geschützte Figuren und Logos können wir nicht drucken.'),
+      eintrag('Kann ich mein eigenes Bild verwenden?', 'Ja, als essbaren Druck auf der Torte oder als Band rundherum. Das Bild muss dir gehören. Geschützte Figuren und Logos können wir nicht drucken. Für Kinderzeichnungen gibt es eine Malvorlage zum Ausdrucken.'),
+      ...(e.anzahlungProzent > 0 ? [eintrag('Wie bezahle ich?', `Nach unserer Zusage zahlst du ${e.anzahlungProzent}\u00a0% an, damit ist dein Termin fest reserviert. Den Rest zahlst du bei der Übergabe.`)] : []),
+      eintrag('Wie schneide ich die Torte an?', 'Zu jeder Torte gibt es im letzten Schritt einen Schneideplan mit gleich großen Stücken, auch als PDF zum Ausdrucken.'),
       eintrag('Ist der Preis verbindlich?', 'Nein, es ist ein Richtpreis. Er wird aus Größe, Zutaten und Arbeitszeit deiner Torte berechnet. Verbindlich ist erst das Angebot, das du nach deiner Anfrage bekommst.'),
     );
     const mail = e.anfrageEmail.trim();
     el('kontakt').replaceChildren(...(mail ? [h('a', { href: `mailto:${mail}` }, mail)] : []));
+    el('recht').replaceChildren(...rechtslinks());
+    el('probierbox').hidden = !probierboxMoeglich();
+    el('probierbox-text').textContent = probierboxText();
   };
 
   /* ---------- Szene am Scrollen führen ---------- */
@@ -477,6 +486,9 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
     fragen();
     wegSchritt = -1;
   };
+  el('anzahl').textContent = String(STILE.length);
+  el('probierbox-los').addEventListener('click', () => void probierboxDialog());
+  beiBelegung(fragen);
   kosten.abonnieren(alles);
   alles();
   waehle(stil, true);

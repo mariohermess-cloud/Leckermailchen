@@ -374,4 +374,56 @@ export const auflegerMotive: AuflegerMotiv[] = [
       ctx.restore();
     },
   },
+  {
+    id: 'zeichnung',
+    name: 'Kinderzeichnung',
+    zeichne: (ctx, s) => {
+      ctx.fillStyle = '#fffdf8';
+      ctx.fillRect(0, 0, s, s);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const strich = (farbe: string, breite: number, ...punkte: Array<[number, number]>) => {
+        ctx.strokeStyle = farbe;
+        ctx.lineWidth = s * breite;
+        ctx.beginPath();
+        punkte.forEach(([x, y]) => ctx.lineTo(x * s, y * s));
+        ctx.stroke();
+      };
+      const kringel = (farbe: string, breite: number, x: number, y: number, r: number) =>
+        strich(farbe, breite, ...Array.from({ length: 25 }, (_, i): [number, number] => {
+          const a = (i / 24) * Math.PI * 2.08;
+          const q = r * (1 + 0.05 * Math.sin(i * 2.3));
+          return [x + Math.cos(a) * q, y + Math.sin(a) * q];
+        }));
+      // Sonne
+      kringel('#f6a623', 0.018, 0.3, 0.25, 0.075);
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + 0.2;
+        strich('#f6a623', 0.015, [0.3 + Math.cos(a) * 0.105, 0.25 + Math.sin(a) * 0.105], [0.3 + Math.cos(a) * 0.15, 0.25 + Math.sin(a) * 0.15]);
+      }
+      // Wiese
+      strich('#58b368', 0.02, ...Array.from({ length: 33 }, (_, i): [number, number] => [0.12 + i * 0.024, 0.78 + (i % 2 ? -0.035 : 0.015)]));
+      // Haus
+      strich('#d8272e', 0.018, [0.55, 0.75], [0.56, 0.5], [0.81, 0.49], [0.82, 0.75]);
+      strich('#8a5a3a', 0.02, [0.52, 0.51], [0.685, 0.35], [0.85, 0.5]);
+      strich('#2f7bc8', 0.014, [0.6, 0.55], [0.67, 0.55], [0.67, 0.62], [0.6, 0.62], [0.6, 0.55]);
+      strich('#8a5a3a', 0.014, [0.72, 0.75], [0.72, 0.61], [0.78, 0.61], [0.78, 0.75]);
+      // zwei Strichmännchen, die sich an der Hand halten
+      for (const [x, y, k, farbe] of [[0.27, 0.51, 1, '#2f7bc8'], [0.42, 0.58, 0.75, '#e85b9a']] as const) {
+        kringel(farbe, 0.015, x, y, 0.05 * k);
+        ctx.fillStyle = farbe;
+        for (const dx of [-0.017, 0.017]) {
+          ctx.beginPath();
+          ctx.arc((x + dx * k) * s, (y - 0.008) * s, s * 0.006, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        strich(farbe, 0.008, [x - 0.02 * k, y + 0.015 * k], [x, y + 0.028 * k], [x + 0.02 * k, y + 0.015 * k]);
+        strich(farbe, 0.015, [x, y + 0.05 * k], [x, y + 0.16 * k], [x - 0.035 * k, y + 0.24 * k]);
+        strich(farbe, 0.015, [x, y + 0.16 * k], [x + 0.035 * k, y + 0.24 * k]);
+        strich(farbe, 0.015, [x - 0.07 * k, y + 0.12 * k], [x, y + 0.08 * k], [x + 0.07 * k, y + 0.12 * k]);
+      }
+      // Herz
+      strich('#d8272e', 0.018, [0.5, 0.27], [0.465, 0.225], [0.44, 0.2], [0.46, 0.175], [0.49, 0.185], [0.5, 0.205], [0.515, 0.18], [0.545, 0.175], [0.56, 0.2], [0.535, 0.235], [0.5, 0.27]);
+    },
+  },
 ];

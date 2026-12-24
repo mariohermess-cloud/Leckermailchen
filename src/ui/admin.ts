@@ -8,6 +8,7 @@ import { motivGalerie } from '../archiv/motivgalerie';
 import type { KatalogMotiv, Arbeitszeit, Bezug, Einheit, Einstellungen, Rezept, RezeptArt, Zuordnung, Zutat } from '../kosten/typen';
 import type { KuchenKonfig } from '../modell/typen';
 import { bildEinlesen } from './bild';
+import { anfragenTab, schluesselLesen, schluesselMerken, termineTab } from './adminAnfragen';
 import { h, knopf } from './elemente';
 
 /**
@@ -15,9 +16,11 @@ import { h, knopf } from './elemente';
  * Konfigurator-Elementen, Kalkulationsgrundlagen und eine Testrechnung der aktuellen Torte.
  */
 
-type Tab = 'katalog' | 'zutaten' | 'rezepte' | 'zuordnung' | 'kalkulation' | 'test' | 'pruefung' | 'statistik' | 'daten';
+type Tab = 'anfragen' | 'termine' | 'katalog' | 'zutaten' | 'rezepte' | 'zuordnung' | 'kalkulation' | 'test' | 'pruefung' | 'statistik' | 'daten';
 
 const TABS: Array<{ id: Tab; name: string }> = [
+  { id: 'anfragen', name: 'Anfragen' },
+  { id: 'termine', name: 'Termine & Angebot' },
   { id: 'katalog', name: 'Motivkatalog' },
   { id: 'zutaten', name: 'Zutaten' },
   { id: 'rezepte', name: 'Rezepte' },
@@ -97,7 +100,7 @@ function grundpreis(z: Zutat): string {
 }
 
 export class AdminSeite {
-  private tab: Tab = 'katalog';
+  private tab: Tab = 'anfragen';
   private suche = '';
   private artFilter: RezeptArt | 'alle' = 'alle';
   private offeneRezepte = new Set<string>();
@@ -135,6 +138,12 @@ export class AdminSeite {
       tabs.append(b);
     }
     const inhalt = {
+      anfragen: () =>
+        anfragenTab((k) => {
+          this.torteSetzen(k);
+          location.hash = 'gestalten';
+        }),
+      termine: () => termineTab(() => this.speichern(), zahlFeld),
       katalog: () => this.katalog(),
       zutaten: () => this.zutaten(),
       rezepte: () => this.rezepte(),
@@ -508,7 +517,7 @@ export class AdminSeite {
 
   private kalkulation(): Node[] {
     const e = this.d.einstellungen;
-    const feld = (name: string, key: keyof Omit<Einstellungen, 'minuten' | 'preisAnzeigen' | 'anfrageEmail' | 'formMinuten' | 'ueberzugMinuten' | 'eilStufen' | 'allergieOptionen' | 'serverUrl'>, einheit: string) =>
+    const feld = (name: string, key: { [K in keyof Einstellungen]: Einstellungen[K] extends number ? K : never }[keyof Einstellungen], einheit: string) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e[key], (w) => ((e[key] = w), this.speichern())), ` ${einheit}`));
     const minute = (name: string, key: keyof Arbeitszeit) =>
       h('label', { class: 'zuordnung-zeile' }, h('span', {}, name), h('span', { class: 'nowrap' }, zahlFeld(e.minuten[key], (w) => ((e.minuten[key] = w), this.speichern())), ' min'));
@@ -624,8 +633,7 @@ export class AdminSeite {
             knopf('+ Stufe', () => (e.eilStufen.push({ tage: 10, prozent: 5 }), this.speichern(), this.render()), 'klein'),
             e.eilStufen.length ? knopf('– Stufe', () => (e.eilStufen.pop(), this.speichern(), this.render()), 'klein') : null,
           ),
-          feld('Mindestvorlauf', 'minVorlauf', 'Tage'),
-          h('p', { class: 'admin-hilfe' }, 'Der Prozentsatz gilt auf den Tortenpreis (ohne Lieferung). Bei kürzerem Vorlauf als dem Mindestvorlauf sieht der Kunde „nur nach Rücksprache“.'),
+          h('p', { class: 'admin-hilfe' }, 'Der Prozentsatz gilt auf den Tortenpreis (ohne Lieferung). Den Mindestvorlauf stellst du unter „Termine & Angebot“ ein.'),
         ),
         h(
           'fieldset',
@@ -724,20 +732,10 @@ export class AdminSeite {
     if (!this.d.einstellungen.serverUrl) {
       server.append(h('p', { class: 'admin-hilfe' }, 'Noch kein Server eingerichtet (Kalkulation → Server-Adresse). Anleitung: server/README.md im Repository.'));
     } else {
-      let schluessel = '';
-      try {
-        schluessel = localStorage.getItem('leckermailchen.adminSchluessel') ?? '';
-      } catch {
-        /* ignorieren */
-      }
-      const feld = h('input', { type: 'password', placeholder: 'Admin-Schlüssel', value: schluessel, class: 'admin-suche', autocomplete: 'off' });
+      const feld = h('input', { type: 'password', placeholder: 'Admin-Schlüssel', value: schluesselLesen(), class: 'admin-suche', autocomplete: 'off' });
       const inhalt = h('div', { class: 'stat-inhalt' });
       const laden = knopf('Statistik laden', () => {
-        try {
-          localStorage.setItem('leckermailchen.adminSchluessel', feld.value);
-        } catch {
-          /* ignorieren */
-        }
+        schluesselMerken(feld.value);
         inhalt.replaceChildren(h('p', { class: 'admin-hilfe' }, 'Lädt …'));
         void serverStatistik(feld.value)
           .then((zeilen) => inhalt.replaceChildren(...tabellen(zeilen)))

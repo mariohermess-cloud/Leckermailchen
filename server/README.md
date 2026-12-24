@@ -1,12 +1,14 @@
 # Leckermailchen-Server (KI-Wunschtorte & Trend-Statistik)
 
-Ein kleiner Cloudflare Worker, damit die Website zwei Dinge kann, die ohne Server nicht gehen:
+Ein kleiner Cloudflare Worker, damit die Website drei Dinge kann, die ohne Server nicht gehen:
 
 1. **KI-Wunschtorte**: Der Kunde beschreibt seine Torte in eigenen Worten, auf Wunsch mit Inspirationsfoto. Claude (Anthropic) schlägt eine passende Konfiguration vor.
    Der API-Schlüssel liegt nur auf dem Server, nie in der Website.
 2. **Trend-Statistik**: Anonyme Zähler aller Besucher, z. B. welche Vorlagen, Motive und Deko gewählt und was angefragt wird. Die Verwaltung zeigt sie unter „Trend-Statistik“.
+3. **Anfragen & freie Tage**: Kunden schicken ihre Torte direkt ab. Du beantwortest sie in der Verwaltung unter „Anfragen“, zugesagte Tage erscheinen im Kalender.
 
-Datenschutz: Wunschtexte und Fotos werden nur an Claude weitergegeben und nicht gespeichert. Die Statistik besteht nur aus Zählern je Monat.
+Datenschutz: Texte und Fotos für den Wunsch-Assistenten werden nur an Claude weitergegeben und nicht gespeichert.
+Anfragen enthalten Kundendaten (Name, E-Mail, Telefon, Wünsche, eigenes Foto). Sie sind nur mit dem Admin-Schlüssel lesbar und löschen sich 180 Tage nach dem Eingang. Die Statistik besteht nur aus Zählern je Monat.
 Für die Begrenzung der Anfragen wird ein gekürzter Hash der IP-Adresse 2 Stunden lang gespeichert, die IP-Adresse selbst nicht.
 
 ## Was du brauchst
@@ -52,7 +54,7 @@ npx wrangler secret put ANTHROPIC_API_KEY
 npx wrangler secret put ADMIN_SCHLUESSEL
 ```
 
-Für `ADMIN_SCHLUESSEL` ein langes, selbst ausgedachtes Passwort wählen. Es schützt die Statistik.
+Für `ADMIN_SCHLUESSEL` ein langes, selbst ausgedachtes Passwort wählen. Es schützt die Statistik und die Kundenanfragen.
 
 ```bash
 npx wrangler deploy
@@ -65,12 +67,22 @@ In der **Trend-Statistik** den Admin-Schlüssel eingeben und „Statistik laden�
 
 Läuft die Website unter einer anderen Adresse, diese in `wrangler.toml` bei `ERLAUBTE_ORIGIN` eintragen. Mehrere Adressen trennst du mit Komma.
 
+## Neue Fassung einspielen
+
+Kommandozeile: im Ordner `server/` erneut `npx wrangler deploy` ausführen. Browser: `dist/index.js` neu bündeln und bei Cloudflare mit **Edit code** ersetzen. Schlüssel und Speicher bleiben erhalten.
+Ob es geklappt hat, zeigt `https://<adresse>/belegung`: Dort steht `{"tage":{},"zu":[]}`.
+
+Benachrichtigung bei neuen Anfragen (freiwillig): `MELDE_URL` als Secret anlegen, zum Beispiel ein Home-Assistant-Webhook oder ein ntfy-Thema. Verschickt werden nur Nummer und Termin, keine Kundendaten.
+
 ## Schnittstellen
 
 | Pfad | Zweck |
 |---|---|
 | `POST /wunsch` | `{ text, bild?, optionen }` → `{ vorschlag }`. Modell `claude-opus-5-5` mit festem JSON-Schema (structured outputs). Die erlaubten Werte schickt die Website aus ihrem Archiv mit. Höchstens `WUNSCH_LIMIT` Anfragen je Stunde und Besucher. |
 | `POST /ereignis` | `{ art, id }` zählt ein anonymes Ereignis. |
+| `GET /belegung` | `{ tage, zu }`: Anzahl zugesagter Bestellungen je Tag und gesperrte Tage. |
+| `POST /anfrage` | Kundenanfrage speichern → `{ nummer }`. Höchstens 8 je Stunde und Besucher. |
+| `GET /anfragen`, `GET /anfragen/<id>/foto`, `POST /anfragen/<id>/status`, `POST /anfragen/<id>/loeschen`, `POST /kalender` | Verwaltung, nur mit `Authorization: Bearer <ADMIN_SCHLUESSEL>`. |
 | `GET /statistik` | Zählerstände, nur mit `Authorization: Bearer <ADMIN_SCHLUESSEL>`. |
 
 Ohne Server funktioniert die Website weiter. Der Wunsch-Assistent arbeitet dann als einfacher Stichwort-Assistent direkt im Browser. Die Statistik zählt nur die Bestellungen, die in der Verwaltung per Link geladen wurden.

@@ -1,6 +1,7 @@
 import './seite.css';
 import { kosten } from './kosten/speicher';
 import type { KuchenKonfig } from './modell/typen';
+import { belegungLaden } from './ki/anfragen';
 import { startseite } from './start/start';
 
 /**
@@ -67,4 +68,5 @@ async function route(): Promise<void> {
 }
 window.addEventListener('hashchange', () => void route());
 kosten.bereit = kosten.laden();
+void belegungLaden(); // erst danach: braucht die Server-Adresse aus der kosten.json
 void route();
