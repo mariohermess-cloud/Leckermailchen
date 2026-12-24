@@ -34,7 +34,7 @@ Besuch der Website: Die Website liegt bei GitHub Pages (GitHub Inc., USA). GitHu
 
 Angefangene Torte: Deine Gestaltung wird nur in deinem Browser gespeichert. Es gibt keine Werbe- oder Analyse-Cookies.
 
-Anfrage: Wenn du eine Anfrage abschickst, speichern wir Name, E-Mail-Adresse, Telefonnummer (falls angegeben), Termin, Tortenbeschreibung, Wünsche (auch zu Allergien) und ein hochgeladenes Foto. Wir brauchen die Angaben, um dir ein Angebot zu machen und die Torte zu backen. Sie liegen bei Cloudflare (Cloudflare Inc., USA) und werden dort 180 Tage nach dem Eingang automatisch gelöscht. Danach bewahren wir nur auf, was das Gesetz verlangt, zum Beispiel Rechnungen.
+Anfrage: Wenn du eine Anfrage abschickst, speichern wir Name, E-Mail-Adresse, Telefonnummer (falls angegeben), Termin, Lieferort (nur der Ortsname), Tortenbeschreibung, Wünsche (auch zu Allergien) und ein hochgeladenes Foto. Wir brauchen die Angaben, um dir ein Angebot zu machen und die Torte zu backen. Sie liegen bei Cloudflare (Cloudflare Inc., USA) und werden dort 180 Tage nach dem Eingang automatisch gelöscht. Danach bewahren wir nur auf, was das Gesetz verlangt, zum Beispiel Rechnungen.
 
 Wunsch-Assistent: Text und Foto, die du dort eingibst, werden zur Erstellung des Vorschlags an Anthropic (USA) geschickt. Wir speichern sie nicht.
 

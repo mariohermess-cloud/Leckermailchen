@@ -178,7 +178,9 @@ export interface BestellKonfig {
   termin: string;
   /** true = Lieferung, false = Abholung */
   lieferung: boolean;
-  /** einfache Entfernung in km */
+  /** Lieferort (nur der Ortsname), '' = Entfernung von Hand eingestellt */
+  ort: string;
+  /** einfache Fahrstrecke ab Berdorf in km */
   km: number;
   /** Aufbau vor Ort (z. B. Etagentorte) */
   aufbau: boolean;

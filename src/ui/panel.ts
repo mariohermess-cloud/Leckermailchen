@@ -38,11 +38,13 @@ import { auswahl, farbwahl, feld, h, kacheln, knopf, prozent, regler, schalter, 
 import { galerieBild, galerieVorschau, motivGalerie } from '../archiv/galerieBilder';
 import { echtesFoto } from '../archiv/echteFotos';
 import { anfrageAbschicken, beiBelegung, belegungLaden, belegungStand, direktMoeglich } from '../ki/anfragen';
+import { BACKSTUBE_ORT } from '../modell/entfernung';
 import { datumText, STATUS_TEXT, tagStatus, vorlaufTage } from '../modell/kalender';
 import { linkOhneFoto, teilenLink } from '../modell/link';
 import { anfrageKopieren, anfrageSenden, zusammenfassung } from './anfrage';
 import { kalender, kalenderLegende } from './kalender';
 import { kontaktFehler, kontaktFelder, type Kontakt } from './kontaktfelder';
+import { ortsuche } from './ortsuche';
 import { schneideplanDialog } from './schneideplan';
 import { zeichnungZuschneiden } from './zuschneiden';
 import { anfrageZaehlen, zaehle } from '../ki/statistik';
@@ -1042,7 +1044,16 @@ export class Panel {
     ];
     if (b.lieferung) {
       teile.push(
-        regler('Entfernung (einfache Strecke)', b.km, { min: 0, max: Math.max(60, e.lieferMaxKm + 10), schritt: 1, einheit: ' km' }, (w) => this.setze((k) => (k.bestellung.km = w))),
+        ...(b.ort
+          ? [
+              h('p', { class: 'ort-gewaehlt', role: 'status' }, h('strong', {}, `${BACKSTUBE_ORT} → ${b.ort}`), h('span', { class: 'ort-km' }, `ca. ${b.km} km`)),
+              ...(b.km > e.lieferMaxKm ? [h('p', { class: 'fehlermeldung', role: 'alert' }, `Das sind mehr als ${e.lieferMaxKm} km. So weit liefern wir nur auf Anfrage.`)] : []),
+              h('div', { class: 'knopfreihe' }, knopf('Anderen Ort wählen', () => this.umbau((k) => (k.bestellung.ort = '')))),
+            ]
+          : [
+              ortsuche((o) => this.umbau((k) => Object.assign(k.bestellung, { ort: o.anzeige, km: o.km }))),
+              regler(`Oder Entfernung ab ${BACKSTUBE_ORT} einstellen (einfache Strecke)`, b.km, { min: 0, max: Math.max(60, e.lieferMaxKm + 10), schritt: 1, einheit: ' km' }, (w) => this.setze((k) => (k.bestellung.km = w))),
+            ]),
         h('p', { class: 'hinweis' }, `Lieferung: ${euro(e.lieferGrund)} + ${euro(e.lieferProKm)} je km (zzgl. MwSt.). Über ${e.lieferMaxKm} km nur auf Anfrage.`),
         schalter('Aufbau vor Ort (z. B. bei Etagentorten)', b.aufbau, (an) => this.setze((k) => (k.bestellung.aufbau = an))),
       );

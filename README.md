@@ -95,8 +95,10 @@ Mit der Maus zeigt ein Hinweis beim Darüberfahren, was sich dort einstellen lä
 
 ## Termin, Lieferung & Eilzuschlag
 
-Der Kunde wählt im Abschnitt „Termin & Lieferung“ den Wunschtermin, Abholung oder Lieferung (Entfernung in km) und auf Wunsch Aufbau vor Ort.
+Der Kunde wählt im Abschnitt „Termin & Lieferung“ den Wunschtermin, Abholung oder Lieferung und auf Wunsch Aufbau vor Ort.
 Die Preise dafür stellst du in der Verwaltung unter „Kalkulation“ ein: Lieferpauschale, km-Preis, maximale Entfernung, Minuten für den Aufbau, Eilzuschlag-Stufen und Mindestvorlauf.
+Bei Lieferung sucht der Kunde seinen Ort, die Fahrstrecke ab Berdorf ist für alle Orte in Luxemburg und die Orte im nahen Ausland hinterlegt (`src/archiv/entfernungen.ts`). Es wird nichts an einen Kartendienst geschickt. Fehlt ein Ort, stellt er die km von Hand ein.
+Die Liste erzeugt `scripts/entfernungen.py` aus Overture Maps / OpenStreetMap. Dort steht auch der Startpunkt, falls die Backstube umzieht.
 Der Eilzuschlag ist ein Prozentsatz auf den Tortenpreis, Lieferung und Aufbau kommen danach dazu. Der Mindestpreis gilt nur für die Torte.
 
 ## Allergien & Ernährung

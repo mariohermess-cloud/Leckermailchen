@@ -1,4 +1,5 @@
 import { archiv, finde } from '../archiv';
+import { lieferText } from '../modell/entfernung';
 import { linkOhneFoto, teilenLink } from '../modell/link';
 import { galerieMotiv } from '../archiv/galerieBilder';
 import { berechne, euro } from '../kosten/rechner';
@@ -43,7 +44,7 @@ export function zusammenfassung(k: KuchenKonfig): string {
   }
   const b = k.bestellung;
   if (b.gaeste) z.push(`Gäste: ${b.gaeste}${b.portion === 'klein' ? ' (kleine Stücke)' : ''}`);
-  z.push(b.lieferung ? `Übergabe: Lieferung, ca. ${b.km} km${b.aufbau ? ', mit Aufbau vor Ort' : ''}` : 'Übergabe: Abholung');
+  z.push(b.lieferung ? `Übergabe: ${lieferText(b)}${b.aufbau ? ', mit Aufbau vor Ort' : ''}` : 'Übergabe: Abholung');
   const kalk = berechne(k, kosten.daten);
   const extras = [kalk.eilProzent ? `${kalk.eilProzent} % Eilzuschlag` : '', kalk.lieferung ? 'Lieferung' : '', kalk.aufbau ? 'Aufbau' : ''].filter(Boolean);
   z.push(`Richtpreis: ca. ${euro(kalk.preis)} für ca. ${kalk.portionen} Stück${extras.length ? ` (inkl. ${extras.join(', ')})` : ''}`);

@@ -2,6 +2,7 @@ import { archiv } from '../archiv';
 import { berechne, euro, rezeptKosten } from '../kosten/rechner';
 import { kosten } from '../kosten/speicher';
 import { preisPruefung } from '../kosten/pruefung';
+import { lieferText } from '../modell/entfernung';
 import { ausLink } from '../modell/link';
 import { bestellungenLesen, bestellungMerken, serverStatistik } from '../ki/statistik';
 import { motivGalerie } from '../archiv/motivgalerie';
@@ -894,7 +895,7 @@ export class AdminSeite {
               zeile('Selbstkosten', euro(k.selbstkosten), 'stark'),
               zeile(`Aufschlag ${zahl(e.aufschlag)} %`, euro(k.aufschlag)),
               ...(k.eilzuschlag ? [zeile(`Eilzuschlag ${zahl(k.eilProzent)} % (${k.tageBisTermin} Tage bis Termin)`, euro(k.eilzuschlag))] : []),
-              ...(k.lieferung ? [zeile(`Lieferung ${this.aktuelleTorte().bestellung.km} km`, euro(k.lieferung))] : []),
+              ...(k.lieferung ? [zeile(lieferText(this.aktuelleTorte().bestellung), euro(k.lieferung))] : []),
               ...(k.aufbau ? [zeile('Aufbau vor Ort', euro(k.aufbau))] : []),
               zeile('Netto', euro(k.netto)),
               zeile(`MwSt. ${zahl(e.mwst)} %`, euro(k.mwst)),

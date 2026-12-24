@@ -3,6 +3,7 @@ import { vorlagenBild } from '../archiv/vorlagenBilder';
 import { preisAufteilung, preisVon, type PreisGruppe } from '../kosten/aufteilung';
 import { berechne } from '../kosten/rechner';
 import { kosten } from '../kosten/speicher';
+import { BACKSTUBE_ORT } from '../modell/entfernung';
 import { fuerGaeste, hoechstGaeste } from '../modell/groesse';
 import { kopie, neueSchrift, neuerTopper } from '../modell/konfig';
 import type { KuchenKonfig, ThemaGruppe } from '../modell/typen';
@@ -309,7 +310,7 @@ export function startseite(oeffne: (k: KuchenKonfig | null) => void): { sichtbar
     const optionen = e.allergieOptionen.filter((o) => o.aktiv).map((o) => o.name.toLowerCase());
     el('fragen').replaceChildren(
       eintrag('Wie früh muss ich bestellen?', spaeteste ? `Am besten mehr als ${spaeteste.tage} Tage vorher, dann fällt kein Eilzuschlag an. Kurzfristiger geht es oft auch: ${stufen.map((s) => `bis ${s.tage} Tage vorher ${s.prozent}\u00a0%`).join(', ')} Zuschlag auf den Tortenpreis.${etagen}` : `Im Kalender siehst du, welche Tage frei sind.${etagen}`, true),
-      eintrag('Wird die Torte geliefert?', `Du kannst sie abholen oder liefern lassen. Die Lieferung kostet ${geld(e.lieferGrund)} plus ${geld(e.lieferProKm)} je Kilometer, jeweils zuzüglich MwSt. Über ${e.lieferMaxKm} km nur auf Anfrage. Etagentorten bauen wir auf Wunsch vor Ort auf.`),
+      eintrag('Wird die Torte geliefert?', `Du kannst sie abholen oder liefern lassen. Die Lieferung kostet ${geld(e.lieferGrund)} plus ${geld(e.lieferProKm)} je Kilometer, jeweils zuzüglich MwSt. Über ${e.lieferMaxKm} km nur auf Anfrage. Gerechnet wird die Fahrstrecke ab ${BACKSTUBE_ORT}, im Konfigurator wählst du dafür einfach deinen Ort. Etagentorten bauen wir auf Wunsch vor Ort auf.`),
       eintrag('Geht das auch bei Allergien?', `${optionen.length ? `Wählbar sind ${optionen.join(', ')}. ` : ''}In unserer Backstube werden auch Gluten, Milch, Eier und Nüsse verarbeitet, Spuren lassen sich nicht ausschließen. Bei schweren Allergien sprich bitte vor der Bestellung mit uns.`),
       eintrag('Kann ich mein eigenes Bild verwenden?', 'Ja, als essbaren Druck auf der Torte oder als Band rundherum. Das Bild muss dir gehören. Geschützte Figuren und Logos können wir nicht drucken. Für Kinderzeichnungen gibt es eine Malvorlage zum Ausdrucken.'),
       ...(e.anzahlungProzent > 0 ? [eintrag('Wie bezahle ich?', `Nach unserer Zusage zahlst du ${e.anzahlungProzent}\u00a0% an, damit ist dein Termin fest reserviert. Den Rest zahlst du bei der Übergabe.`)] : []),

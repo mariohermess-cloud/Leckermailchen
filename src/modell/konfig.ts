@@ -48,7 +48,7 @@ export const keinAufleger = (): AuflegerKonfig => ({
   band: 0,
 });
 
-export const keineBestellung = (): BestellKonfig => ({ termin: '', lieferung: false, km: 10, aufbau: false, gaeste: 0, portion: 'normal' });
+export const keineBestellung = (): BestellKonfig => ({ termin: '', lieferung: false, ort: '', km: 10, aufbau: false, gaeste: 0, portion: 'normal' });
 
 export function neueEtage(teil: Partial<EtageKonfig> = {}): EtageKonfig {
   return {
@@ -200,6 +200,7 @@ export function bereinige(k: KuchenKonfig): KuchenKonfig {
   k.streusel.menge = begrenze(k.streusel.menge, 0, 1);
   k.bestellung = { ...keineBestellung(), ...(k.bestellung ?? {}) };
   k.bestellung.km = begrenze(Math.round(k.bestellung.km), 0, 200);
+  k.bestellung.ort = typeof k.bestellung.ort === 'string' ? k.bestellung.ort.slice(0, 80) : '';
   k.bestellung.gaeste = begrenze(Math.round(k.bestellung.gaeste), 0, 400);
   if (k.bestellung.portion !== 'klein') k.bestellung.portion = 'normal';
   if (!k.bestellung.lieferung) k.bestellung.aufbau = false;
