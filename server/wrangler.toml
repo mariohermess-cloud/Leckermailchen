@@ -5,9 +5,18 @@ compatibility_date = "2026-11-01"
 [vars]
 # Adresse(n) der Website, kommagetrennt
 ERLAUBTE_ORIGIN = "https://mariohermess-cloud.github.io"
-WUNSCH_LIMIT = "15"
+# KI-Wünsche je Besucher und Tag
+WUNSCH_PRO_TAG = "5"
+# KI-Budget je Monat für alle Besucher zusammen, in US-Dollar
+KI_BUDGET_USD = "4.5"
 
 # id nach „npx wrangler kv namespace create STATISTIK“ hier eintragen
 [[kv_namespaces]]
 binding = "STATISTIK"
 id = "HIER_KV_ID_EINTRAGEN"
+
+# database_id nach „npx wrangler d1 create leckermailchen-budget“ hier eintragen
+[[d1_databases]]
+binding = "BUDGET"
+database_name = "leckermailchen-budget"
+database_id = "HIER_D1_ID_EINTRAGEN"
