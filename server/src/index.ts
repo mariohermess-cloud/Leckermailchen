@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { anfrageAnnehmen, belegung, verwaltung, type Anfrage } from './anfragen';
+import { MODELL, bytes, echteKosten, hoechstkosten, reservieren, type Reservierung } from './budget';
 
 /**
  * Leckermailchen-Server (Cloudflare Worker)
@@ -21,14 +22,21 @@ export interface Env {
   ADMIN_SCHLUESSEL: string;
   /** erlaubte Herkunft(en), kommagetrennt, z. B. https://mariohermess-cloud.github.io */
   ERLAUBTE_ORIGIN: string;
-  /** Wunsch-Anfragen je Stunde und Besucher */
-  WUNSCH_LIMIT?: string;
+  /** optional: KI-Wünsche je Tag und Besucher (Standard 5) */
+  WUNSCH_PRO_TAG?: unknown;
+  /** optional: KI-Budget je Monat für alle Besucher zusammen, in US-Dollar (Standard 4.5) */
+  KI_BUDGET_USD?: unknown;
+  /** Zähler für das KI-Budget; ohne diese Datenbank bleibt die KI aus */
+  BUDGET?: D1Database;
   /** optional: Adresse, die bei jeder neuen Anfrage eine kurze Nachricht ohne Kundendaten bekommt (z. B. ntfy.sh oder Home-Assistant-Webhook) */
   MELDE_URL?: string;
   STATISTIK: KVNamespace;
 }
 
-const MODELL = 'claude-opus-5-5';
+const MAX_AUSGABE = 8000;
+/** Auswahllisten der Website samt Schema: derzeit rund 27 kB. Mehr wäre ein aufgeblähter, teurer Wunsch. */
+const MAX_TEXT_BYTES = 40_000;
+const KI_PAUSE = 'Unsere KI-Tortendesignerin macht bis zum Monatsende Pause.';
 const EREIGNISSE = new Set(['vorlage', 'galerie', 'katalog', 'symbol', 'topper', 'form', 'ueberzug', 'anfrage', 'teilen', 'ar', 'wunsch']);
 
 interface Optionen {
@@ -154,13 +162,27 @@ function systemPrompt(o: Optionen): string {
   ].join('\n');
 }
 
-async function anfragenBegrenzen(request: Request, env: Env, art = '', limit = Number(env.WUNSCH_LIMIT ?? '15')): Promise<boolean> {
-  const ip = request.headers.get('cf-connecting-ip') ?? 'unbekannt';
-  // nur ein gekürzter Hash, keine IP-Adresse speichern
-  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip))))
+/** nur ein gekürzter Hash, keine IP-Adresse speichern */
+async function kurzHash(ip: string): Promise<string> {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip))))
     .slice(0, 8)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+/** Ein Anschluss hat bei IPv6 Milliarden Adressen mit gleicher erster Hälfte: Sie gelten zusammen als ein Besucher. */
+function anschluss(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [vorn, hinten] = ip.split('::');
+  const v = vorn ? vorn.split(':') : [];
+  const h = hinten ? hinten.split(':') : [];
+  const alle = hinten === undefined ? v : [...v, ...Array<string>(Math.max(0, 8 - v.length - h.length)).fill('0'), ...h];
+  return alle.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':');
+}
+
+async function anfragenBegrenzen(request: Request, env: Env, art: string, limit: number): Promise<boolean> {
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unbekannt';
+  const hash = await kurzHash(ip);
   const stunde = new Date().toISOString().slice(0, 13);
   const schluessel = `limit:${art}${stunde}:${hash}`;
   const anzahl = Number((await env.STATISTIK.get(schluessel)) ?? '0');
@@ -170,7 +192,6 @@ async function anfragenBegrenzen(request: Request, env: Env, art = '', limit = N
 }
 
 async function wunsch(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
-  if (!(await anfragenBegrenzen(request, env))) return json({ fehler: 'Zu viele Anfragen – bitte in einer Stunde erneut versuchen.' }, 429, cors);
   const eingabe = (await request.json().catch(() => null)) as { text?: unknown; bild?: unknown; optionen?: unknown } | null;
   const text = typeof eingabe?.text === 'string' ? eingabe.text.trim().slice(0, 1500) : '';
   const bild = typeof eingabe?.bild === 'string' ? eingabe.bild : '';
@@ -179,28 +200,51 @@ async function wunsch(request: Request, env: Env, cors: Record<string, string>):
   if (bild && (!treffer || treffer[2].length > 2_000_000)) return json({ fehler: 'Das Foto ist zu groß oder kein Bild.' }, 400, cors);
   const optionen = optionenLesen(eingabe?.optionen);
 
-  const inhalt: Anthropic.Beta.BetaContentBlockParam[] = [];
-  if (treffer) inhalt.push({ type: 'image', source: { type: 'base64', media_type: treffer[1] as 'image/jpeg' | 'image/png' | 'image/webp', data: treffer[2] } });
-  inhalt.push({ type: 'text', text: `Wunsch des Kunden:\n${text || '(nur Foto – bitte eine Torte im Stil des Fotos vorschlagen)'}` });
+  const auftrag = `Wunsch des Kunden:\n${text || '(nur Foto – bitte eine Torte im Stil des Fotos vorschlagen)'}`;
+  const system = systemPrompt(optionen);
+  const format = schema(optionen);
+  const textBytes = bytes(system) + bytes(JSON.stringify(format)) + bytes(auftrag);
+  if (textBytes > MAX_TEXT_BYTES) return json({ fehler: 'Der Wunsch ist zu groß.' }, 413, cors);
 
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  let reservierung: Reservierung | 'budget' | 'besucher';
   try {
-    const antwort = await client.beta.messages.create({
+    if (!env.BUDGET) throw new Error('D1-Datenbank BUDGET ist nicht verbunden');
+    const besucher = await kurzHash(anschluss(request.headers.get('cf-connecting-ip') ?? 'unbekannt'));
+    reservierung = await reservieren(env.BUDGET, hoechstkosten(textBytes, !!treffer, MAX_AUSGABE), besucher, { budgetUsd: env.KI_BUDGET_USD, proTag: env.WUNSCH_PRO_TAG });
+  } catch (fehler) {
+    // Ohne Zähler lieber keine KI als unbegrenzte Kosten.
+    console.error('KI-Budget nicht prüfbar', fehler);
+    return json({ fehler: 'Unsere KI-Tortendesignerin ist gerade nicht erreichbar.' }, 503, cors);
+  }
+  if (reservierung === 'budget') return json({ fehler: KI_PAUSE }, 503, cors);
+  if (reservierung === 'besucher') return json({ fehler: 'Deine KI-Vorschläge für heute sind aufgebraucht, morgen gibt es neue.' }, 429, cors);
+
+  const inhalt: Anthropic.ContentBlockParam[] = [];
+  if (treffer) inhalt.push({ type: 'image', source: { type: 'base64', media_type: treffer[1] as 'image/jpeg' | 'image/png' | 'image/webp', data: treffer[2] } });
+  inhalt.push({ type: 'text', text: auftrag });
+
+  // Keine Wiederholungen und kein Ausweichmodell: Jeder weitere Versuch könnte zusätzlich kosten, reserviert ist genau einer.
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: 90_000 });
+  try {
+    const antwort = await client.messages.create({
       model: MODELL,
-      max_tokens: 8000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      system: [{ type: 'text', text: systemPrompt(optionen), cache_control: { type: 'ephemeral' } }],
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema: schema(optionen) } },
+      max_tokens: MAX_AUSGABE,
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: format } },
       messages: [{ role: 'user', content: inhalt }],
     });
+    await buchen(reservierung.abrechnen(echteKosten(antwort.usage)));
     if (antwort.stop_reason === 'refusal') return json({ fehler: 'Diesen Wunsch können wir leider nicht umsetzen. Schreib uns gern direkt.' }, 422, cors);
     if (antwort.stop_reason === 'max_tokens') return json({ fehler: 'Der Vorschlag war zu lang – bitte den Wunsch kürzer beschreiben.' }, 422, cors);
-    const textBlock = antwort.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text');
-    if (!textBlock) return json({ fehler: 'Kein Vorschlag erhalten.' }, 502, cors);
-    await zaehlen(env, 'wunsch', 'ki');
+    const textBlock = antwort.content.find((b): b is Anthropic.TextBlock => b.type === 'text');
+    if (antwort.stop_reason !== 'end_turn' || !textBlock) return json({ fehler: 'Kein Vorschlag erhalten.' }, 502, cors);
+    await zaehlen(env, 'wunsch', 'ki').catch((e: Error) => console.error('Zählen fehlgeschlagen', e.message));
     return json({ vorschlag: JSON.parse(textBlock.text) }, 200, cors);
   } catch (fehler) {
+    // Abgewiesene Aufrufe kosten nichts. Bei Abbruch, Zeitüberschreitung oder Serverfehler ist das unklar, dann bleibt die Reservierung stehen.
+    const status = fehler instanceof Anthropic.APIError ? (fehler.status ?? 0) : 0;
+    if ((status >= 400 && status < 500 && status !== 408) || status === 529) await buchen(reservierung.zuruecknehmen());
+    if (fehler instanceof Anthropic.APIError && /reached your (specified )?(workspace )?API usage limits/i.test(fehler.message)) return json({ fehler: KI_PAUSE }, 503, cors);
     if (fehler instanceof Anthropic.RateLimitError) return json({ fehler: 'Gerade sind viele Anfragen unterwegs – bitte gleich noch einmal versuchen.' }, 503, cors);
     if (fehler instanceof Anthropic.APIError) {
       console.error('Anthropic-Fehler', fehler.status, fehler.message);
@@ -208,6 +252,11 @@ async function wunsch(request: Request, env: Env, cors: Record<string, string>):
     }
     return json({ fehler: 'Unerwarteter Fehler.' }, 500, cors);
   }
+}
+
+/** Scheitert das Buchen, bleibt der höhere reservierte Betrag stehen – der Kunde bekommt seine Antwort trotzdem. */
+async function buchen(buchung: Promise<void>): Promise<void> {
+  await buchung.catch((e: Error) => console.error('Buchen fehlgeschlagen', e.message));
 }
 
 async function zaehlen(env: Env, art: string, id: string): Promise<void> {
@@ -258,7 +307,13 @@ export default {
     const cors = corsKoepfe(request, env);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const pfad = new URL(request.url).pathname;
-    if (request.method === 'POST' && pfad === '/wunsch') return wunsch(request, env, cors);
+    if (request.method === 'POST' && pfad === '/wunsch') {
+      // nur von der eigenen Website: jeder Aufruf kostet Geld
+      if (!cors['access-control-allow-origin']) return json({ fehler: 'Nicht erlaubt' }, 403, cors);
+      const antwort = wunsch(request, env, cors);
+      ctx.waitUntil(antwort); // möglichst auch dann abrechnen, wenn der Kunde die Seite vorher schließt; sonst bleibt die Reservierung stehen
+      return antwort;
+    }
     if (request.method === 'POST' && pfad === '/ereignis') return ereignis(request, env, cors);
     if (request.method === 'GET' && pfad === '/statistik') return statistik(request, env, cors);
     if (request.method === 'GET' && pfad === '/belegung') return json(...(await belegung(env)), cors);

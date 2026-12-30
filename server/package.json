@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "wrangler deploy --dry-run --minify --outdir dist && node --test test/server.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0"

@@ -38,7 +38,7 @@ Anfrage: Wenn du eine Anfrage abschickst, speichern wir Name, E-Mail-Adresse, Te
 
 Wunsch-Assistent: Text und Foto, die du dort eingibst, werden zur Erstellung des Vorschlags an Anthropic (USA) geschickt. Wir speichern sie nicht.
 
-Schutz vor Missbrauch: Bei Anfragen speichern wir zwei Stunden lang einen gekürzten Prüfwert deiner IP-Adresse, nicht die Adresse selbst.
+Schutz vor Missbrauch: Bei Anfragen speichern wir zwei Stunden lang, beim Wunsch-Assistenten bis zu seiner nächsten Nutzung an einem anderen Tag, einen gekürzten Prüfwert deiner IP-Adresse, nicht die Adresse selbst.
 
 Statistik: Wir zählen anonym, welche Vorlagen und Motive gewählt werden. Rückschlüsse auf dich sind nicht möglich.
 
